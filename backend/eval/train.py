@@ -1,7 +1,8 @@
 """Train the router (N1) and the evidence gate (N4) from retrieval results (plan sections 6.5, 6.7).
 
     python -m eval run --split train --systems rq1 --scope collection --name collection
-    python -m eval train eval/results/train-collection*.json --dev eval/results/dev-collection*.json
+    python -m eval run --split train --systems sakshya --scope wrong-document --name offtopic
+    python -m eval train eval/results/train-*-pooled.json eval/results/train-offtopic*.json --dev <the same for dev>
 
 Reads the per-question rows that `eval run` wrote: the features, probes and each fixed route's
 nDCG@10. The router is checked by cross-validation grouped by document, against the best fixed route,
@@ -24,7 +25,9 @@ ROUTES = learned.COST_ORDER
 def rows(paths: list[str], splits: set[str]) -> list[dict]:
     out = []
     for p in paths:
-        for q in json.loads(Path(p).read_text(encoding="utf8"))["questions"]:
+        run = json.loads(Path(p).read_text(encoding="utf8"))
+        for q in run["questions"]:
+            q["scope"] = run["scope"]
             if q.get("skipped"):
                 continue
             if q.get("split") not in splits:
@@ -59,7 +62,8 @@ def _scaled(t, rate: float):
 def train_router(data: list[dict]) -> tuple[dict, dict]:
     from sklearn.model_selection import GroupKFold
 
-    data = [q for q in data if q["answerable"]]
+    # In one document the routes find nearly the same pages; the choice matters in the collection.
+    data = [q for q in data if q["answerable"] and q["scope"] == "collection"]
     X = np.array([learned.router_vector(q["systems"]["sakshya"]["features"], q["systems"]["sakshya"]["probes"]) for q in data])
     Y = np.array([[q["systems"][f"route:{r}"]["ndcg@10"] for r in ROUTES] for q in data])
     groups = [q["document"] for q in data]
@@ -95,9 +99,11 @@ def _gate_xy(data: list[dict]):
 def train_gate(train: list[dict], dev: list[dict], max_risk: float) -> tuple[dict, dict]:
     from sklearn.linear_model import LogisticRegression
 
+    # Whole collection, chosen document, and the wrong document (off-topic questions): the benchmark's own
+    # unanswerable questions are all near misses, and a gate trained on those alone let off-topic ones through.
     X, y = _gate_xy(train)
     mean, scale = X.mean(0), np.where(X.std(0) > 1e-9, X.std(0), 1.0)
-    # Weak, balanced regularisation: 13 features, a few hundred questions, few unanswerable ones.
+    # Weak, balanced regularisation: 12 features, a few hundred questions.
     m = LogisticRegression(C=0.3, class_weight="balanced", max_iter=2000).fit((X - mean) / scale, y)
     model = {"features": learned.GATE_FEATURES, "weights": [round(float(w), 5) for w in m.coef_[0]],
              "intercept": round(float(m.intercept_[0]), 5), "mean": [round(float(v), 6) for v in mean],
@@ -109,6 +115,8 @@ def train_gate(train: list[dict], dev: list[dict], max_risk: float) -> tuple[dic
     points = []
     for tau in sorted({round(c, 3) for c in conf}):
         kept = [e for c, e in zip(conf, error) if c >= tau]
+        if not kept:  # the highest value, rounded up
+            continue
         right = sum(1 for c, e in zip(conf, error) if (c >= tau) != e)
         points.append((right / len(conf), sum(kept) / len(kept), len(kept) / len(conf), tau))
     ok = [p for p in points if p[1] <= max_risk]
@@ -118,6 +126,11 @@ def train_gate(train: list[dict], dev: list[dict], max_risk: float) -> tuple[dic
               "dev_coverage": round(chosen[2], 3), "dev_correct_decisions": round(chosen[0], 3), "max_risk": max_risk,
               "met_max_risk": bool(ok), "dev_aurc_calibrated": metrics.risk_coverage(conf, error)["aurc"],
               "dev_aurc_best_score": metrics.risk_coverage(raw, error)["aurc"]}
+    for scope in sorted({q["scope"] for q in dev}):
+        sub = [(c, q) for c, q in zip(conf, dev) if q["scope"] == scope]
+        yes, no = [c for c, q in sub if q["answerable"]], [c for c, q in sub if not q["answerable"]]
+        report[f"dev_{scope}"] = {"answerable_kept": f"{sum(c >= chosen[3] for c in yes)}/{len(yes)}",
+                                  "unanswerable_refused": f"{sum(c < chosen[3] for c in no)}/{len(no)}"}
     model["trained"] = {**report, "on": str(date.today())}
     return model, report
 

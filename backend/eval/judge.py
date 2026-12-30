@@ -97,7 +97,7 @@ async def _pages(paths: list[str]) -> None:
                     if tuple(p) not in gold and (row["id"], sha_of[p[0]], p[1]) not in done:
                         pool.setdefault(row["id"], set()).add(tuple(p))
     with session_scope() as s:
-        texts = {(d, n): t for d, n, t in s.execute(select(Page.doc_id, Page.page_no, Page.text)).all()}
+        texts = {(d, n): t for d, n, t in s.execute(select(Page.doc_id, Page.page_no, Page.text_raw)).all()}
     gate = asyncio.Semaphore(3)
 
     async def one(qid: str, pages: list[tuple]):

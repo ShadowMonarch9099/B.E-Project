@@ -52,6 +52,12 @@ Splits are by document (about 50% train, 15% dev, 35% test) and frozen before an
 - **Also-right pages.** Several documents state the same fact, so a page other than the gold page can be right. An AI judge (`nemotron-3.5-super-vl-120b`) reads the top five pages of every compared system, pooled, without being told which system found them. Scores are given both ways: gold page only, and gold plus judged pages.
 - **Test is run once**, after the router, thresholds and checks are fixed on train and dev.
 
+**Chosen on train and dev, before the test split was opened (31 December 2026):**
+
+- *Router:* the app uses the trained router. It was never worse than the rules on dev, but its gain in cross-validation is small (nDCG@10 0.835 against 0.824), so the test compares both.
+- *Gate:* the app keeps the simple threshold (best reranker score at least 0.15). The first trained gate used the length of the question as a shortcut and let 10 of 12 off-topic questions through. After we removed that input and added train questions asked of the wrong document, it was no better than the threshold (AURC on dev 0.134 against 0.124; lower is better). The test reports both, with the trained gate at the threshold that keeps the dev risk under 10%.
+- *Off-topic questions* are a separate test: each question is asked of a document of another kind (`--scope wrong-document`), without the `needs_document` ones.
+
 ## Known limits
 
 - The judge of the pooled pages was also the second annotator for 296 questions, so the two are not independent.

@@ -317,7 +317,7 @@ def main() -> None:
     p = sub.add_parser("run")
     common(p)
     p.add_argument("--systems", default="all")
-    p.add_argument("--scope", default="document", choices=["document", "collection"])
+    p.add_argument("--scope", default="document", choices=["document", "collection", "wrong-document"])
     p.add_argument("--name", default="retrieval")
     p.add_argument("--resamples", type=int, default=1000)
     p = sub.add_parser("known-item")

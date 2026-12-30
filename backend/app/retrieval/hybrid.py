@@ -367,10 +367,10 @@ def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hyb
         at = calibrated["tau"]
         gate = GateDecision(p >= at, p, at, f"the evidence is {p:.0%} likely to hold the answer (threshold {at:.0%})")
     if not gate.passed and top and doc_ids and _chunk_count(doc_ids) <= min(n, SMALL_DOC_CHUNKS):
-        gate = GateDecision(True, gate.score, tau, f"the whole document ({len(top)} passages) goes to the answer "
+        gate = GateDecision(True, gate.score, gate.tau, f"the whole document ({len(top)} passages) goes to the answer "
                                                    "model, which says if it does not cover the question")
     if not gate.passed and top and broad:
-        gate = GateDecision(True, gate.score, tau, "a broad question: the answer model reads the closest passages "
+        gate = GateDecision(True, gate.score, gate.tau, "a broad question: the answer model reads the closest passages "
                                                    "and says if they do not cover it")
     timings["retrieval_total"] = (time.perf_counter() - t0) * 1000
     r = Retrieval(question, analysis.normalized, route, lists, candidates, top, gate, chunks,

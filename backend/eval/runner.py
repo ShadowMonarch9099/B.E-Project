@@ -7,6 +7,7 @@ than the slowest one. Latencies are taken from the first system run on each ques
 when it is included), before anything for that question is cached.
 """
 
+import random
 import time
 from contextlib import contextmanager
 
@@ -68,9 +69,16 @@ def _pages(r, candidates) -> list[tuple[str, int]]:
     return [(r.chunks[c.chunk_id].doc_id, r.chunks[c.chunk_id].page_no) for c in candidates if c.chunk_id in r.chunks]
 
 
+def _family(manifest_id: str) -> str:
+    """Documents of one kind: the district offices' notices are all alike."""
+    source = manifest_id.split("-")[0]
+    return "district" if source in ("kop", "sol", "bpl", "pat") else source
+
+
 def run(questions: list[dict], systems: list[System], scope: str = "document", progress=print) -> dict:
     """scope "document": each question searches its own document (as a conversation in the
-    app does); "collection": every indexed Sakshya-Bench document."""
+    app does); "collection": every indexed Sakshya-Bench document; "wrong-document": a document of another
+    kind, so the question is off-topic there and counts as unanswerable (teaches and tests the gate)."""
     docs = data.documents()
     collection = sorted(d["doc_id"] for d in docs.values() if d["manifest_id"])
     out, analyses = [], {}
@@ -86,6 +94,15 @@ def run(questions: list[dict], systems: list[System], scope: str = "document", p
                    "doc_type": (gold_doc or base or {}).get("doc_type"),
                    "document": (base or {}).get("manifest_id"),
                    "gold": sorted([list(p) for p in gold]), "systems": {}}
+            if scope == "wrong-document":
+                if not base or not base["manifest_id"] or q.get("needs_document"):
+                    continue  # "What is the last date to apply?" may well be answered by another notice
+                kind = _family(base["manifest_id"])
+                others = sorted((d["manifest_id"], d["doc_id"]) for d in docs.values()
+                                if d["manifest_id"] and _family(d["manifest_id"]) != kind)
+                other = random.Random(q["id"]).choice(others)
+                base, gold = {"doc_id": other[1]}, set()
+                row.update(answerable=False, gold=[], asked_of=other[0])
             if scope == "collection" and q.get("needs_document"):
                 row["skipped"] = "makes sense only once a document is chosen"
                 out.append(row)
@@ -98,7 +115,7 @@ def run(questions: list[dict], systems: list[System], scope: str = "document", p
                 row["skipped"] = "answerable but its gold page is not in an indexed document"
                 out.append(row)
                 continue
-            doc_ids = [base["doc_id"]] if scope == "document" else collection
+            doc_ids = collection if scope == "collection" else [base["doc_id"]]
             for si, system in enumerate(systems):
                 opts = system.options(MODELS_ON)
                 key = (q["question"], repr(opts))

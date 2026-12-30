@@ -22,6 +22,8 @@ os.environ.setdefault("SAKSHYA_TEST_MODE", "1")
 if os.environ.get("SAKSHYA_TEST_REAL_MODELS") != "1":
     os.environ["SAKSHYA_EMBEDDER"] = "hash"
     os.environ["SAKSHYA_RERANKER"] = "overlap"
+    # The trained router and gate were fitted to the real reranker's scores; test_learned.py tests them.
+    os.environ["SAKSHYA_ROUTER"], os.environ["SAKSHYA_GATE"] = "rules", "fixed"
     os.environ["SAKSHYA_QUERY_MODELS"] = "off"  # IndicLID, IndicXlit, translation
     os.environ.setdefault("SAKSHYA_TRANSLATOR", "off")  # no 2.5 GB NLLB in unit tests
 # The answer model is always the scripted fake in unit tests (no key, no cost); the live

@@ -20,7 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 FOLDER = Path(__file__).with_name("learned")
-ROUTER_MODE = os.environ.get("SAKSHYA_ROUTER", "rules")
+ROUTER_MODE = os.environ.get("SAKSHYA_ROUTER", "learned")
 GATE_MODE = os.environ.get("SAKSHYA_GATE", "fixed")
 COST_ORDER = ("direct", "hybrid", "translate")  # cheapest first; translate needs the question translated
 QTYPES = ("numeric", "date", "person", "place", "procedure", "list", "reason")
@@ -30,8 +30,10 @@ ROUTER_FEATURES = [
     "has_number_or_id", "cross_lingual", "doc_english_share", "scanned_share", "doc_mean_ocr_conf",
     "top_dense_ocr_conf", "top_dense_scanned_share", "probe_direct", "probe_translate", "probe_hybrid",
     "gap_translate_direct", "gap_hybrid_direct", *(f"q_{t}" for t in QTYPES)]
+# No question length: on the benchmark, longer questions happened to be the unanswerable ones, and a gate
+# trained with it let short off-topic questions through ("What is the capital of France?").
 GATE_FEATURES = ["best", "second", "third", "mean_top", "margin", "probe_direct", "probe_translate", "probe_hybrid",
-                 "agree", "romanized", "cross_lingual", "length_words", "top_dense_ocr_conf"]
+                 "agree", "romanized", "cross_lingual", "top_dense_ocr_conf"]
 
 
 def _number(x, default: float = 0.0) -> float:
@@ -71,7 +73,6 @@ def gate_vector(top_scores: list[float], f: dict, probes: dict) -> list[float]:
               "margin": s[0] - s[1], "probe_direct": p["direct"], "probe_translate": p["translate"],
               "probe_hybrid": p["hybrid"], "agree": agree, "romanized": _number(f.get("romanized")),
               "cross_lingual": float(bool(lang and main and lang != main)),
-              "length_words": min(30.0, _number(f.get("length_words"))),
               "top_dense_ocr_conf": _number(f.get("top_dense_ocr_conf"), 1.0)}
     return [values[name] for name in GATE_FEATURES]
 
