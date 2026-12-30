@@ -113,8 +113,11 @@ export async function createConversation(docId: string | null): Promise<Conversa
 }
 
 /** Questions to start from, found in the text of the document (or of all of them). */
-export async function getSuggestions(docId: string | null): Promise<string[]> {
-  const query = docId === null ? "" : `?doc_id=${encodeURIComponent(docId)}`;
+export async function getSuggestions(docId: string | null, like?: string): Promise<string[]> {
+  const params = new URLSearchParams();
+  if (docId !== null) params.set("doc_id", docId);
+  if (like) params.set("like", like.slice(0, 1000)); // suggestions follow its language and script
+  const query = params.size ? `?${params}` : "";
   return (await getJson<{ suggestions: string[] }>(`/api/search/suggestions${query}`, "suggestions")).suggestions;
 }
 

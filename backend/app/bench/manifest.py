@@ -59,14 +59,15 @@ def assign_splits(manifest: dict) -> dict:
     for d in docs:
         groups.setdefault(_group(d), []).append(d)
     for members in groups.values():
-        members.sort(key=lambda d: _key(d["id"]))
+        # A document that a feature was already tuned on ("tuned_on") never goes to the test split.
+        members.sort(key=lambda d: (bool(d.get("tuned_on")), _key(d["id"])))
         n = len(members)
         n_test = round(n * PROPORTIONS["test"])
         n_dev = round(n * PROPORTIONS["dev"])
         if n >= 3 and n_test == 0:
             n_test = 1
         for i, d in enumerate(members):
-            d["split"] = "test" if i < n_test else "dev" if i < n_test + n_dev else "train"
+            d["split"] = "test" if i < n_test and not d.get("tuned_on") else "dev" if i < n_test + n_dev else "train"
     return manifest
 
 

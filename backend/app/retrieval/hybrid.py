@@ -39,7 +39,8 @@ from ..ml.reranker import get_reranker
 from .chunks import ChunkInfo, load_chunks
 from .numbers import exact_matches
 from .query import AnalysisOptions, QueryAnalysis, analyse_query
-from .router import Decision, choose, features
+from . import learned
+from .router import Decision, choose, choose_learned, features
 
 RRF_K = 60
 TOP_K = int(os.environ.get("SAKSHYA_TOP_K", "40"))
@@ -296,7 +297,7 @@ def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hyb
               n: int = TOP_N, tau: float = GATE_TAU, weights: dict[str, float] | None = None,
               analysis: QueryAnalysis | None = None, options: AnalysisOptions | None = None,
               probe: bool = True, ocr_aware: bool | None = None, use_reranker: bool = True,
-              broad: bool = False, loose: bool = False) -> Retrieval:
+              broad: bool = False, loose: bool = False, router: str | None = None, gate_mode: str | None = None) -> Retrieval:
     """Retrieve for one question. route=None lets the router choose; probe=False skips the
     per-route probe (cheaper; used by evaluations of a fixed route). use_reranker=False keeps
     the fused order and scores only the top n with the cross-encoder, for the gate (the
@@ -336,7 +337,8 @@ def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hyb
         ocr_top = _ocr_of(top_dense)
         feats = features(analysis, doc_ids, [ocr_top.get(cid) for cid in top_dense])
         if route is None:
-            decision = choose(feats, probes)
+            model = learned.load("router") if (router or learned.ROUTER_MODE) == "learned" else None
+            decision = choose_learned(model, feats, probes) if model else choose(feats, probes)
         else:
             decision = Decision(route, "forced", "The route was set by the request.", feats, probes)
         route = decision.route
@@ -358,6 +360,12 @@ def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hyb
     timings["rerank"] = (time.perf_counter() - t) * 1000
     top = candidates[:n]
     gate = evidence_gate(top, tau)
+    calibrated = learned.load("gate") if (gate_mode or learned.GATE_MODE) == "learned" and tau > 0 else None
+    if calibrated and decision and top:
+        p = learned.gate_probability(calibrated, learned.gate_vector([c.rerank or 0.0 for c in top],
+                                                                      decision.features, decision.probes))
+        at = calibrated["tau"]
+        gate = GateDecision(p >= at, p, at, f"the evidence is {p:.0%} likely to hold the answer (threshold {at:.0%})")
     if not gate.passed and top and doc_ids and _chunk_count(doc_ids) <= min(n, SMALL_DOC_CHUNKS):
         gate = GateDecision(True, gate.score, tau, f"the whole document ({len(top)} passages) goes to the answer "
                                                    "model, which says if it does not cover the question")

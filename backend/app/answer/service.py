@@ -227,7 +227,7 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
     if not r.gate.passed:
         payload = {"kind": "abstain", "reason": r.gate.reason, "gate": r.gate.as_dict(),
                    "nearest": r.nearest_pages(), "route": r.route, "routing": routing_view(r),
-                   "understanding": understanding, "suggestions": await to_thread.run_sync(suggest, doc_ids, 3)}
+                   "understanding": understanding, "suggestions": await to_thread.run_sync(lambda: suggest(doc_ids, 3, like=question))}
         latency = {**r.latency_ms, "total": round((time.perf_counter() - t0) * 1000, 1)}
         log_id = await to_thread.run_sync(lambda: _write_log(**base_log, abstained=True, llm_called=False,
                                                              latency_ms=latency))
@@ -298,7 +298,7 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
             # Nothing cited and no wrong figure: the model itself said the passages do not answer.
             declined = all(x.reason == "no_citation" for x in v.removed)
             payload = {"kind": "abstain", "reason": v.reason, "unsupported": not declined,
-                       "suggestions": await to_thread.run_sync(suggest, doc_ids, 3), "gate": r.gate.as_dict(),
+                       "suggestions": await to_thread.run_sync(lambda: suggest(doc_ids, 3, like=question)), "gate": r.gate.as_dict(),
                        "nearest": r.nearest_pages(), "route": r.route, "routing": routing_view(r),
                        "removed": [{"text": x.text, "reason": x.reason} for x in v.removed]}
             content, status = (ABSTAIN_TEXT if declined else UNSUPPORTED_TEXT), "abstained"

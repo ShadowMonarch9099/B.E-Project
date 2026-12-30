@@ -14,6 +14,15 @@ from app.bench import manifest as man
 from app.db import Document, Page, session_scope
 
 
+AI_NOTE = ("These questions were written by a language model and checked by AI models, not by people. "
+           "Read the numbers as a comparison of systems on one AI-made test set, not as human-verified accuracy.")
+
+
+def ai_note(questions: list[dict]) -> str | None:
+    n = sum(1 for q in questions if q.get("status") == "ai_checked")
+    return f"{n} of {len(questions)} questions are AI-checked. {AI_NOTE}" if n else None
+
+
 def load_questions(path: str | None = None, split: str | None = None, include_drafts: bool = False) -> list[dict]:
     if path:
         rows = [json.loads(line) for line in Path(path).read_text(encoding="utf8").splitlines() if line.strip()]
@@ -22,7 +31,10 @@ def load_questions(path: str | None = None, split: str | None = None, include_dr
 
         rows = records(include_drafts)
     if not include_drafts:
-        rows = [r for r in rows if r.get("status", "verified") == "verified"]
+        # "ai_checked" rows (bench/questions.jsonl) are used only when that file is named, and every
+        # report made from them says so (AI_NOTE).
+        ok = {"verified", "ai_checked"} if path else {"verified"}
+        rows = [r for r in rows if r.get("status", "verified") in ok]
     if split and split != "all":
         rows = [r for r in rows if r.get("split") == split]
     return rows

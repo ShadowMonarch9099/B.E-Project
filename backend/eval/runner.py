@@ -103,7 +103,8 @@ def run(questions: list[dict], systems: list[System], scope: str = "document", p
                     analyses[key] = analyse_query(q["question"], opts)
                 r = retrieve(q["question"], doc_ids, route=system.route, probe=system.route is None,
                              analysis=analyses[key], ocr_aware=system.ocr_aware, use_reranker=system.reranker,
-                             tau=GATE_TAU if system.gate else 0.0)
+                             tau=GATE_TAU if system.gate else 0.0, router=system.router,
+                             gate_mode=system.gate_mode)
                 ranked = metrics.distinct_pages(_pages(r, r.candidates))
                 top = set(_pages(r, r.top))
                 rec = {"route": r.route, "rule": r.decision.rule if r.decision else None,
@@ -113,6 +114,9 @@ def run(questions: list[dict], systems: list[System], scope: str = "document", p
                        "ranked": [list(p) for p in ranked[:RANKED_KEEP]]}
                 if gold:
                     rec.update({k: round(v, 4) for k, v in metrics.retrieval_scores(ranked, gold).items()})
+                if system.name == "sakshya" and r.decision:  # what the router and the gate are trained on
+                    rec.update(features=r.decision.features, probes=r.decision.probes,
+                               top_scores=[round(c.rerank or 0.0, 5) for c in r.top])
                 if si == 0:
                     rec["latency_ms"] = {**r.latency_ms, **({} if first else {"analysis_cached": 1.0})}
                 row["systems"][system.name] = rec

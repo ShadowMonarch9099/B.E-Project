@@ -26,7 +26,8 @@
         "mr": 1.0
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "mh-gr-02",
@@ -52,7 +53,8 @@
         "mr": 1.0
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "mh-gr-03",
@@ -104,7 +106,8 @@
         "mr": 1.0
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "mh-gr-05",
@@ -130,7 +133,8 @@
         "mr": 1.0
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "mh-gr-06",
@@ -158,7 +162,8 @@
         "mr": 0.825
       },
       "ocr_share": 1.0,
-      "split": "dev"
+      "split": "dev",
+      "tuned_on": true
     },
     {
       "id": "mh-gr-07",
@@ -186,7 +191,8 @@
         "mr": 0.891
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "mh-gr-08",
@@ -242,7 +248,8 @@
         "mr": 0.595
       },
       "ocr_share": 1.0,
-      "split": "test"
+      "split": "test",
+      "tuned_on": true
     },
     {
       "id": "mh-gr-10",
@@ -462,7 +469,8 @@
         "mr": 0.925
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "kop-notice-02",
@@ -534,7 +542,8 @@
         "mr": 1.0
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "kop-notice-05",
@@ -558,7 +567,8 @@
         "mr": 1.0
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "kop-notice-06",
@@ -1469,7 +1479,8 @@
         "mr": 0.02
       },
       "ocr_share": 0.083,
-      "split": "test"
+      "split": "test",
+      "tuned_on": true
     },
     {
       "id": "nhm-asha-en-09",
@@ -1493,7 +1504,8 @@
         "en": 1.0
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
     },
     {
       "id": "nhm-asha-en-10",
@@ -1666,7 +1678,224 @@
         "mr": 0.138
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "train",
+      "tuned_on": true
+    },
+    {
+      "id": "sppu-02",
+      "title": "Tentative Schedule of Examinations 2026-27, Faculty of Science and Technology",
+      "url": "https://exam.unipune.ac.in/Docs/Schedule/1.%20Tentative%20Schedule%20of%20Examinations%20(Academic%20Year%202026-27)%20-%20Faculty%20of%20Science%20%26%20Technology_07092026.pdf",
+      "source_page": "https://campus.unipune.ac.in/CCEP/Login.aspx",
+      "publisher": "Savitribai Phule Pune University (unipune.ac.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "f526ad830369def575939d95ac359d6f28676e7a140811894ec24cfad2de4e13",
+      "size_bytes": 424568,
+      "pages": 3,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "sppu-03",
+      "title": "Transfer Certificate note and circular",
+      "url": "https://campus.unipune.ac.in/CCEP/Documents_2026_27/Transfer_Certificate_Note_and_Circular.pdf",
+      "source_page": "https://campus.unipune.ac.in/CCEP/Login.aspx",
+      "publisher": "Savitribai Phule Pune University (unipune.ac.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "780e36ed3ea78e9c1fa4c7dfa17d78bc86397fc6df75dfdbe753b28d8d341d4f",
+      "size_bytes": 397518,
+      "pages": 1,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "sppu-04",
+      "title": "MBA institute level admission round 2026-27",
+      "url": "https://campus.unipune.ac.in/CCEP/Documents_2026_27/Instructions_for_Institute_level_round_2026.pdf",
+      "source_page": "https://campus.unipune.ac.in/CCEP/Login.aspx",
+      "publisher": "Savitribai Phule Pune University (unipune.ac.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "afe4ab636b4978571591a9ceb5aeb54f753228c0ff572706239859c00f02743a",
+      "size_bytes": 535440,
+      "pages": 6,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "sppu-05",
+      "title": "Online entrance examination date extension letter",
+      "url": "https://campus.unipune.ac.in/CCEP/Documents_2026_27/OEE_Date_Extension_Letter_PGS_2400.pdf",
+      "source_page": "https://campus.unipune.ac.in/CCEP/Login.aspx",
+      "publisher": "Savitribai Phule Pune University (unipune.ac.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": true,
+      "sha256": "ad8bf0d2a35665b15fffb4f1cd7d259436d4286e5ab46082835f0b153f3d4e51",
+      "size_bytes": 236870,
+      "pages": 1,
+      "text_layer": "scanned",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "sppu-06",
+      "title": "MCA direct second year admission notice 2026-27",
+      "url": "https://campus.unipune.ac.in/CCEP/Documents_2026_27/MCA_Lateral_Entry_CS_6033.pdf",
+      "source_page": "https://campus.unipune.ac.in/CCEP/Login.aspx",
+      "publisher": "Savitribai Phule Pune University (unipune.ac.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "fc313994caa52776dd2d51a829e4db36cd48afb166d41e92d71d771107c1d322",
+      "size_bytes": 227856,
+      "pages": 1,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "sppu-07",
+      "title": "Department of Foreign Languages part-time courses, January 2027",
+      "url": "https://campus.unipune.ac.in/CCEP/Documents_2026_27/NewPTCBrochueJan2027.pdf",
+      "source_page": "https://campus.unipune.ac.in/CCEP/Login.aspx",
+      "publisher": "Savitribai Phule Pune University (unipune.ac.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "f7a23afa69626658c6ca4900cd6a8a6d78d06696343a1847e082fed801fbd68f",
+      "size_bytes": 325665,
+      "pages": 6,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "gaz-01",
+      "title": "Gazette of India: UGC UG and PG degree regulations 2025",
+      "url": "https://www.ugc.gov.in/pdfnews/5576784_UG-and-PG-Regulations-2025.pdf",
+      "source_page": "https://www.ugc.gov.in/",
+      "publisher": "University Grants Commission (ugc.gov.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "8568c6b508fe41826077da00110db831e555f14d68a3704677ce96db6513e34a",
+      "size_bytes": 777746,
+      "pages": 14,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "gaz-02",
+      "title": "Gazette of India: MeitY notification, 2025",
+      "url": "https://www.meity.gov.in/static/uploads/2025/12/3c7ebbae0e5456f493f486e6845df86b.pdf",
+      "source_page": "https://www.meity.gov.in/",
+      "publisher": "Ministry of Electronics and IT (meity.gov.in)",
+      "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "8f8d9526b511801889f8ae022b6d7c5db449283e90fe32792e5896314b32f994",
+      "size_bytes": 408279,
+      "pages": 1,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "nptel-01",
+      "title": "NPTEL Software Engineering, module 2 lesson 3",
+      "url": "https://archive.nptel.ac.in/content/storage2/courses/106105087/pdf/m02L03.pdf",
+      "source_page": "https://archive.nptel.ac.in/",
+      "publisher": "NPTEL, IIT Kharagpur (nptel.ac.in)",
+      "licence": "NPTEL course material; its licence was not checked, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "8708e209bf219d1ff1b1ddc722743140dc14a2d4e3e22044764080b1b23967a5",
+      "size_bytes": 137097,
+      "pages": 10,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "nptel-02",
+      "title": "NPTEL Software Engineering, module 10 lesson 23",
+      "url": "https://archive.nptel.ac.in/content/storage2/courses/106105087/pdf/m10L23.pdf",
+      "source_page": "https://archive.nptel.ac.in/",
+      "publisher": "NPTEL, IIT Kharagpur (nptel.ac.in)",
+      "licence": "NPTEL course material; its licence was not checked, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "1d2b0a9ac35d28abce47add805c0493057a3e4c912ef910d28c0c8ba00b88f64",
+      "size_bytes": 86501,
+      "pages": 11,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "nptel-03",
+      "title": "NPTEL Data Communication, module 1 lesson 1",
+      "url": "https://archive.nptel.ac.in/content/storage2/courses/106105080/pdf/M1L1.pdf",
+      "source_page": "https://archive.nptel.ac.in/",
+      "publisher": "NPTEL, IIT Kharagpur (nptel.ac.in)",
+      "licence": "NPTEL course material; its licence was not checked, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "79c63b85f2da6371333db0b49807d24dd9f92a2eae34b1e4b49162f2fa5e9f9b",
+      "size_bytes": 420813,
+      "pages": 21,
+      "text_layer": "native",
+      "detected_type": "pdf"
+    },
+    {
+      "id": "nptel-04",
+      "title": "NPTEL Data Communication, module 5 lesson 1",
+      "url": "https://archive.nptel.ac.in/content/storage2/courses/106105080/pdf/M5L1.pdf",
+      "source_page": "https://archive.nptel.ac.in/",
+      "publisher": "NPTEL, IIT Kharagpur (nptel.ac.in)",
+      "licence": "NPTEL course material; its licence was not checked, so the file is not redistributed here. Fetch it from the source URL.",
+      "redistribute": false,
+      "languages": [
+        "en"
+      ],
+      "scanned": false,
+      "sha256": "a2c467ada32bd812c35fe385607aa87d92ec6430c080d57684961ffd4be34853",
+      "size_bytes": 115620,
+      "pages": 11,
+      "text_layer": "native",
+      "detected_type": "pdf"
     }
   ],
   "frozen": null

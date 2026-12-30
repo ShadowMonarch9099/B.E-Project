@@ -69,7 +69,7 @@ def cmd_run(args) -> None:
     systems = resolve(args.systems)
     print(f"{len(questions)} questions x {len(systems)} systems, scope {args.scope}")
     result = runner.run(questions, systems, args.scope)
-    result["meta"] = {**meta, "systems": [s.as_dict() for s in systems]}
+    result["meta"] = {**meta, "note": data.ai_note(questions) or meta.get("note"), "systems": [s.as_dict() for s in systems]}
     _save(result, _out(f"{args.split}-{args.name}"), args.resamples)
 
 
@@ -226,6 +226,12 @@ def cmd_vague(args) -> None:
     print(f"wrote {path} and {path.with_suffix('.md').name}")
 
 
+def cmd_train(args) -> None:
+    from . import train
+
+    train.main(args)
+
+
 def cmd_report(args) -> None:
     path = Path(args.results)
     result = json.loads(path.read_text(encoding="utf8"))
@@ -285,12 +291,16 @@ def main() -> None:
     p.add_argument("--start", type=int, default=0, help="with --every: which question to start from")
     p.add_argument("--after-only", action="store_true", help="skip the earlier flow; needed for honest timings")
     p.add_argument("--yes", action="store_true", help="really call the answer model")
+    p = sub.add_parser("train")
+    p.add_argument("results", nargs="+", help="results of `run --split train --systems rq1`")
+    p.add_argument("--dev", nargs="+", required=True)
+    p.add_argument("--max-risk", type=float, default=0.1)
     p = sub.add_parser("report")
     p.add_argument("results")
     p.add_argument("--resamples", type=int, default=1000)
     args = ap.parse_args()
     {"run": cmd_run, "known-item": cmd_known_item, "noise": cmd_noise, "tau": cmd_tau, "cost": cmd_cost,
-     "answers": cmd_answers, "vague": cmd_vague, "report": cmd_report}[args.cmd](args)
+     "answers": cmd_answers, "vague": cmd_vague, "train": cmd_train, "report": cmd_report}[args.cmd](args)
 
 
 if __name__ == "__main__":

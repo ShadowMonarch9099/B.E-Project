@@ -13,13 +13,8 @@ A citation-grounded Retrieval-Augmented Generation system for private English, H
 | --- | --- |
 | `Abstract.pdf` | Project abstract |
 | `Multilingual_RAG_Project_Synopsis_Enhanced.pdf` | Project synopsis (current) |
-| `Multilingual_RAG_Project_Synopsis.pdf` | Project synopsis (earlier draft) |
 | `Multilingual_RAG_Research_Gaps_Enhanced.pdf` | Literature review and research gaps (current) |
-| `Multilingual_RAG_Research_Gaps.pdf` | Literature review and research gaps (earlier draft) |
 | `RAG_Project_Detailed_Plan_v2.pdf` | Detailed implementation plan |
-| `BE_RAG_Review1_Redesigned.pptx` | Stage I (Review 1) presentation |
-| `BE_RAG_Review2.pptx` | Review 2 presentation (Sakshya), rebuilt from the Review 1 deck using the guide in `docs/Review2_Plan.md` §14 |
-| `create_rag_project_pdfs.ps1` | Script that generates the synopsis and research-gap PDFs |
 | `Sakshya_Review_Dec2026.pptx` | **Current review presentation** (30 December 2026), with speaker notes |
 | `docs/Review2_Plan.md` | **Current project plan (Sakshya) for Review 2.** Supersedes the plan v2 PDF and Review 1 deck where they disagree |
 | `docs/prebuilt_models.md` | Prebuilt models for detection and extraction, mapped to the plan's stages |

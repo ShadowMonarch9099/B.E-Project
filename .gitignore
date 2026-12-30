@@ -28,3 +28,9 @@ data/raw/
 
 # Evaluation runs (each is reproducible from its command; chosen reports are copied to docs/results/)
 backend/eval/results/
+
+# Copyrighted papers (this repository is public) and machine-local files
+/Research papers/
+/aditional papers/
+/.claude/
+/package-lock.json

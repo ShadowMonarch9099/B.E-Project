@@ -43,9 +43,6 @@ export default function Chat({
     setMessages([]);
     setError(null);
     setLoaded(false);
-    getSuggestions(docId)
-      .then((s) => live && setStarters(s))
-      .catch(() => live && setStarters([])); // starters are a convenience; the ask bar still works
     latestConversation(docId)
       .then((c) => {
         if (!live) return;
@@ -58,6 +55,18 @@ export default function Chat({
       live = false;
     };
   }, [docId]);
+
+  // Suggestions follow the language of the last question; before one, that of the document.
+  const lastAsked = messages.filter((m) => m.role === "user").at(-1)?.content;
+  useEffect(() => {
+    let live = true;
+    getSuggestions(docId, lastAsked)
+      .then((s) => live && setStarters(s))
+      .catch(() => live && setStarters([])); // starters are a convenience; the ask bar still works
+    return () => {
+      live = false;
+    };
+  }, [docId, lastAsked]);
 
   // Keep the newest message in view.
   useEffect(() => {

@@ -110,6 +110,17 @@ def features(analysis: QueryAnalysis, doc_ids: list[str] | None, top_dense_ocr: 
     }
 
 
+def choose_learned(model: dict, f: dict, probes: dict) -> Decision:
+    """The trained router (app/retrieval/learned.py): the route predicted to rank the answer highest."""
+    from . import learned
+
+    route, scores = learned.pick_route(model, learned.router_vector(f, probes))
+    others = ", ".join(f"{r} {scores[r]:.2f}" for r in sorted(scores, key=scores.get, reverse=True) if r != route)
+    return Decision(route, "learned", f"The trained router expects the {route} route to rank the answer best "
+                    f"({scores[route]:.2f}; {others}), from the question's language and script, the documents, and "
+                    "how well each route's first passages match.", f, probes)
+
+
 def choose(f: dict, probes: dict) -> Decision:
     """Ordered rules over the features; then a probe check that can override a rule's choice."""
     lang, main = f.get("lang"), f.get("doc_main_lang")

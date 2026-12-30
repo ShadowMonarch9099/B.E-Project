@@ -257,3 +257,20 @@ def test_reranker_scores_a_pair_only_once():
     assert r.score("q", ["a", "bb"]) == [0.1, 0.2]
     assert r.score("other", ["a"]) == [0.1]
     assert calls == [["a", "ccc"], ["bb"], ["a"]]
+
+
+def test_suggestions_follow_the_askers_language(client, doc_id, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.ml import langid
+    from app.retrieval import query
+    from app.retrieval.suggest import suggest
+
+    monkeypatch.setattr(query, "MODELS_ON", True)
+    said = {"khana kitne ka hai": ("hi", True), "किंमत किती आहे": ("mr", False), "thali price": ("en", True)}
+    monkeypatch.setattr(langid, "get_langid", lambda: SimpleNamespace(
+        identify=lambda t: SimpleNamespace(lang=said[t][0], romanized=said[t][1])))
+    assert suggest([doc_id], like="khana kitne ka hai")[0] == "Is document me kya hai?"
+    assert suggest([doc_id], like="किंमत किती आहे")[0] == "हा दस्तऐवज कशाबद्दल आहे?"
+    assert suggest([doc_id], like="thali price")[0] == "What is this document about?"
+    assert suggest(None, like="khana kitne ka hai")[0].startswith("Ye documents")

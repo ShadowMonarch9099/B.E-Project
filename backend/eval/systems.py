@@ -26,6 +26,8 @@ class System:
     translate: bool = True
     digits: bool = True
     numbers: bool = True
+    router: str = "rules"  # "learned": the trained router
+    gate_mode: str = "fixed"  # "learned": the calibrated gate
 
     def options(self, models_on: bool) -> AnalysisOptions:
         return AnalysisOptions(langid=models_on, transliterate=models_on and self.transliterate,
@@ -37,6 +39,8 @@ class System:
 
 SYSTEMS: dict[str, System] = {s.name: s for s in [
     System("sakshya", "sakshya", "Sakshya (router, all components)", "6.4-6.7"),
+    System("sakshya:learned", "sakshya", "Sakshya with the trained router and calibrated gate", "6.5, 6.7",
+           router="learned", gate_mode="learned"),
     System("route:direct", "route", "Direct route, full stack", "9.2 (4)", route="direct"),
     System("route:translate", "route", "Translate route, full stack", "9.2 (4)", route="translate"),
     System("route:hybrid", "route", "Hybrid route, full stack", "9.2 (4)", route="hybrid"),
@@ -56,7 +60,7 @@ SYSTEMS: dict[str, System] = {s.name: s for s in [
 
 GROUPS = {
     "all": list(SYSTEMS),
-    "rq1": ["sakshya", "route:direct", "route:translate", "route:hybrid"],
+    "rq1": ["sakshya", "sakshya:learned", "route:direct", "route:translate", "route:hybrid"],
     "baselines": ["sakshya", "base:dense", "base:translate", "base:hybrid", "route:direct", "route:translate",
                   "route:hybrid"],
     "ablations": ["sakshya", "route:direct", "route:translate", "route:hybrid", "abl:-xlit", "abl:-digits",

@@ -1,0 +1,313 @@
+<title>Sakshya Workflow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400&family=Mukta:wght@400;600;700;800&family=Hind:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; three flowcharts (ingest, ask, evaluate), each a wide figure that scrolls on its own on phones. Tokens follow docs/sakshya.html. */
+:root{
+  --bg:#F3F4F8;--surface:#FFFFFF;--ink:#141A2E;--muted:#5A6178;--line:#D8DBE6;
+  --accent:#5B3CC4;--accent-soft:#ECE7FB;--accent-ink:#3F2596;
+  --ok:#1D7A4E;--ok-soft:#E2F2E9;--warn:#9A5B06;--warn-soft:#FBEFD9;--bad:#B3261E;--bad-soft:#FBE5E3;
+  --r-direct:#2E6BD1;--r-translate:#0E8C83;--r-hybrid:#5B3CC4;
+  --display:"Mukta","Noto Sans Devanagari",system-ui,sans-serif;
+  --body:"Hind","Noto Sans Devanagari",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0E1120;--surface:#161A2C;--ink:#E7E9F3;--muted:#9AA1BC;--line:#2C3252;
+  --accent:#A48BFF;--accent-soft:#29214D;--accent-ink:#CBBDFF;
+  --ok:#4FC48C;--ok-soft:#12301F;--warn:#E3A84D;--warn-soft:#33260E;--bad:#F2786D;--bad-soft:#3A1714;
+  --r-direct:#6FA2FF;--r-translate:#3CC7BC;--r-hybrid:#A48BFF;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1120;--surface:#161A2C;--ink:#E7E9F3;--muted:#9AA1BC;--line:#2C3252;
+  --accent:#A48BFF;--accent-soft:#29214D;--accent-ink:#CBBDFF;
+  --ok:#4FC48C;--ok-soft:#12301F;--warn:#E3A84D;--warn-soft:#33260E;--bad:#F2786D;--bad-soft:#3A1714;
+  --r-direct:#6FA2FF;--r-translate:#3CC7BC;--r-hybrid:#A48BFF;color-scheme:dark}
+
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6}
+.wrap{max-width:860px;margin:0 auto;padding-block:40px 64px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:40px}
+header{display:flex;flex-direction:column;gap:10px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0;text-wrap:balance}
+.stamp{display:inline-block;font-family:var(--display);font-weight:800;color:var(--accent);border:3px double var(--accent);
+  border-radius:6px;padding:0 12px;transform:rotate(-6deg);font-size:.5em;line-height:1.5;vertical-align:middle;margin-left:8px}
+.lede{max-width:65ch;margin:0;color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--muted);margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:18px;height:12px;border-radius:3px;border:1.5px solid;display:inline-block}
+.sw.d{border-color:var(--r-direct)}.sw.t{border-color:var(--r-translate)}.sw.h{border-color:var(--r-hybrid)}
+.sw.q{background:var(--warn-soft);border-color:var(--warn);transform:rotate(45deg);width:11px;height:11px}
+.sw.n{border-style:dashed;border-color:var(--muted)}
+section{display:flex;flex-direction:column;gap:12px}
+h2{font-family:var(--display);font-weight:700;font-size:24px;line-height:1.2;margin:0;display:flex;gap:12px;align-items:baseline}
+h2 small{font-family:var(--mono);font-weight:400;font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+section>p{margin:0;max-width:65ch;color:var(--muted)}
+figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+figure svg{display:block;width:100%;min-width:640px;height:auto}
+footer{font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px}
+code{font-family:var(--mono);font-size:.9em}
+
+/* SVG parts */
+.box{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+.pill{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.router{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+.dia{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.5}
+.abst{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.5}
+.done{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.5}
+.rd{fill:var(--surface);stroke:var(--r-direct);stroke-width:2}
+.rt{fill:var(--surface);stroke:var(--r-translate);stroke-width:2}
+.rh{fill:var(--surface);stroke:var(--r-hybrid);stroke-width:2}
+.note{fill:var(--bg);stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+.ln{fill:none;stroke:var(--muted);stroke-width:1.5}
+.ln.dash{stroke-dasharray:5 4}
+.ln.thin{stroke-width:1;stroke-dasharray:3 3}
+.ah{fill:var(--muted)}
+.t{font-family:var(--display);font-weight:700;font-size:15px;fill:var(--ink)}
+.s{font-family:var(--body);font-size:12.5px;fill:var(--muted)}
+.lab{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
+.nt{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.cd{font-family:var(--mono);font-size:11px;fill:var(--r-direct)}
+.ct{font-family:var(--mono);font-size:11px;fill:var(--r-translate)}
+.ch{font-family:var(--mono);font-size:11px;fill:var(--r-hybrid)}
+.dv{font-family:"Noto Sans Devanagari","Nirmala UI","Mangal",sans-serif}
+.tb{fill:var(--bad)}.to{fill:var(--ok)}.ta{fill:var(--accent-ink)}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">B.E. Project · AI &amp; DS · Proposed workflow</div>
+  <h1>Sakshya workflow <span class="stamp">साक्ष्य</span></h1>
+  <p class="lede">How the system turns English, Hindi and Marathi files into answers that cite a page, and how the evaluation turns route comparisons into a router. The flow follows the Review 2 build plan. Dashed notes mark where today's build uses a simpler stand-in.</p>
+  <div class="legend">
+    <span><i class="sw d"></i>Direct route</span>
+    <span><i class="sw t"></i>Translate route</span>
+    <span><i class="sw h"></i>Hybrid route</span>
+    <span><i class="sw q"></i>Decision</span>
+    <span><i class="sw n"></i>Built today as</span>
+  </div>
+</header>
+
+<section>
+  <h2>1 · Ingest <small>once per document</small></h2>
+  <p>Every file becomes page-anchored chunks in three indexes. A chunk never crosses a page, so every citation points to one page the user can open.</p>
+  <figure>
+  <svg viewBox="0 0 760 790" role="img" aria-label="Ingestion flowchart">
+    <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+    <!-- edges -->
+    <path class="ln" d="M380 60V92" marker-end="url(#a1)"/>
+    <path class="ln" d="M380 144V170" marker-end="url(#a1)"/>
+    <path class="ln" d="M250 214H180V290" marker-end="url(#a1)"/>
+    <path class="ln" d="M510 214H580V290" marker-end="url(#a1)"/>
+    <path class="ln" d="M180 346V372H380V400" marker-end="url(#a1)"/>
+    <path class="ln" d="M580 346V372H380"/>
+    <path class="ln" d="M380 452V484" marker-end="url(#a1)"/>
+    <path class="ln" d="M380 536V568" marker-end="url(#a1)"/>
+    <path class="ln" d="M380 620V650H135V680" marker-end="url(#a1)"/>
+    <path class="ln" d="M380 650V680" marker-end="url(#a1)"/>
+    <path class="ln" d="M380 650H625V680" marker-end="url(#a1)"/>
+    <text class="lab" x="170" y="262" text-anchor="end">Yes</text>
+    <text class="lab" x="590" y="262">No, or legacy font</text>
+
+    <rect class="pill" x="230" y="16" width="300" height="44" rx="22"/>
+    <text class="t ta" x="380" y="43" text-anchor="middle">Upload PDF · DOCX · scan</text>
+
+    <rect class="box" x="190" y="92" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="114" text-anchor="middle">Convert DOCX to PDF</text>
+    <text class="s" x="380" y="133" text-anchor="middle">LibreOffice headless · paragraph index kept</text>
+
+    <path class="dia" d="M380 170L510 214L380 258L250 214Z"/>
+    <text class="t" x="380" y="212" text-anchor="middle">Text layer usable?</text>
+    <text class="s" x="380" y="229" text-anchor="middle">checked per page</text>
+
+    <rect class="box" x="30" y="290" width="300" height="56" rx="8"/>
+    <text class="t" x="180" y="314" text-anchor="middle">Read the text layer</text>
+    <text class="s" x="180" y="333" text-anchor="middle">PyMuPDF · pdfplumber</text>
+
+    <rect class="box" x="430" y="290" width="300" height="56" rx="8"/>
+    <text class="t" x="580" y="314" text-anchor="middle">OCR the page</text>
+    <text class="s" x="580" y="333" text-anchor="middle">Tesseract hin+mar+eng · word confidence</text>
+
+    <rect class="box" x="190" y="400" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="422" text-anchor="middle">Script and language ID per block</text>
+    <text class="s" x="380" y="441" text-anchor="middle">IndicLID · unsure Hindi/Marathi keeps both</text>
+
+    <rect class="box" x="190" y="484" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="506" text-anchor="middle">Normalize the text</text>
+    <text class="s" x="380" y="525" text-anchor="middle">IndicNLP for Devanagari · raw text kept for display</text>
+
+    <rect class="box" x="190" y="568" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="590" text-anchor="middle">Split into page-anchored chunks</text>
+    <text class="s" x="380" y="609" text-anchor="middle">200–350 tokens · page, bbox, OCR confidence</text>
+
+    <rect class="rd" x="20" y="680" width="230" height="64" rx="8"/>
+    <text class="t" x="135" y="705" text-anchor="middle">Dense index</text>
+    <text class="s" x="135" y="725" text-anchor="middle">multilingual-E5 · pgvector HNSW</text>
+    <rect class="rh" x="265" y="680" width="230" height="64" rx="8"/>
+    <text class="t" x="380" y="705" text-anchor="middle">Lexical index</text>
+    <text class="s" x="380" y="725" text-anchor="middle">BM25 + character 3–5-grams</text>
+    <rect class="rt" x="510" y="680" width="230" height="64" rx="8"/>
+    <text class="t" x="625" y="705" text-anchor="middle">English shadow index</text>
+    <text class="s" x="625" y="725" text-anchor="middle">chunks translated to English</text>
+
+    <text class="cd" x="135" y="768" text-anchor="middle">used by direct, hybrid</text>
+    <text class="ch" x="380" y="768" text-anchor="middle">used by hybrid</text>
+    <text class="ct" x="625" y="768" text-anchor="middle">used by translate</text>
+  </svg>
+  </figure>
+</section>
+
+<section>
+  <h2>2 · Ask <small>per question</small></h2>
+  <p>The router picks one retrieval route. An evidence gate decides before any answer is written, and every sentence is checked against the page it cites. Either path ends in a cited answer or an abstention that shows the nearest pages.</p>
+  <figure>
+  <svg viewBox="0 0 760 1036" role="img" aria-label="Question answering flowchart">
+    <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+    <!-- edges -->
+    <path class="ln" d="M380 60V92" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 144V176" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 228V252H135V276" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 252V276" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 252H625V276" marker-end="url(#a2)"/>
+    <path class="ln" d="M135 332V356H380V380" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 332V356"/>
+    <path class="ln" d="M625 332V356H380"/>
+    <path class="ln" d="M380 432V466" marker-end="url(#a2)"/>
+    <path class="ln" d="M510 510H560" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 554V590" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 642V674" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 726V760" marker-end="url(#a2)"/>
+    <path class="ln" d="M510 804H650V542" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 848V884" marker-end="url(#a2)"/>
+    <path class="ln" d="M380 936V968" marker-end="url(#a2)"/>
+    <text class="lab" x="535" y="502" text-anchor="middle">No</text>
+    <text class="lab" x="390" y="576">Yes</text>
+    <text class="lab" x="580" y="796" text-anchor="middle">No</text>
+    <text class="lab" x="390" y="870">Yes</text>
+
+    <!-- notes: built today -->
+    <path class="ln thin" d="M175 202H190"/>
+    <rect class="note" x="20" y="186" width="155" height="32" rx="6"/>
+    <text class="nt" x="97" y="206" text-anchor="middle">rule-based router</text>
+    <path class="ln thin" d="M175 406H190"/>
+    <rect class="note" x="20" y="390" width="155" height="32" rx="6"/>
+    <text class="nt" x="97" y="410" text-anchor="middle">pretrained, as-is</text>
+    <path class="ln thin" d="M175 510H250"/>
+    <rect class="note" x="20" y="494" width="155" height="32" rx="6"/>
+    <text class="nt" x="97" y="514" text-anchor="middle">τ hand-set on dev</text>
+    <path class="ln thin" d="M175 616H190"/>
+    <rect class="note" x="20" y="594" width="155" height="44" rx="6"/>
+    <text class="nt" x="97" y="612" text-anchor="middle">hosted API: Groq,</text>
+    <text class="nt" x="97" y="628" text-anchor="middle">OpenRouter, NIM</text>
+
+    <rect class="pill" x="210" y="16" width="340" height="44" rx="22"/>
+    <text class="t ta" x="380" y="43" text-anchor="middle">Question in any language or script</text>
+
+    <rect class="box" x="190" y="92" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="114" text-anchor="middle">Understand the question</text>
+    <text class="s" x="380" y="133" text-anchor="middle">IndicLID · IndicXlit · English view · <tspan class="dv">१४२</tspan> ↔ 142</text>
+
+    <rect class="router" x="190" y="176" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="198" text-anchor="middle">Router chooses a route</text>
+    <text class="s" x="380" y="217" text-anchor="middle">~15 cheap features · reason shown in the UI</text>
+
+    <rect class="rd" x="20" y="276" width="230" height="56" rx="8"/>
+    <text class="t" x="135" y="299" text-anchor="middle">Direct</text>
+    <text class="s" x="135" y="318" text-anchor="middle">E5 search, question as typed</text>
+    <rect class="rt" x="265" y="276" width="230" height="56" rx="8"/>
+    <text class="t" x="380" y="299" text-anchor="middle">Translate</text>
+    <text class="s" x="380" y="318" text-anchor="middle">English view vs shadow index</text>
+    <rect class="rh" x="510" y="276" width="230" height="56" rx="8"/>
+    <text class="t" x="625" y="299" text-anchor="middle">Hybrid</text>
+    <text class="s" x="625" y="318" text-anchor="middle">dense + BM25, weighted RRF</text>
+
+    <rect class="box" x="190" y="380" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="402" text-anchor="middle">Rerank: top 40 → top 6</text>
+    <text class="s" x="380" y="421" text-anchor="middle">multilingual cross-encoder</text>
+
+    <path class="dia" d="M380 466L510 510L380 554L250 510Z"/>
+    <text class="t" x="380" y="508" text-anchor="middle">Evidence ≥ τ ?</text>
+    <text class="s" x="380" y="525" text-anchor="middle">sufficiency score</text>
+
+    <rect class="abst" x="560" y="478" width="180" height="64" rx="8"/>
+    <text class="t tb" x="650" y="500" text-anchor="middle">Abstain</text>
+    <text class="s" x="650" y="518" text-anchor="middle">nearest pages shown</text>
+    <text class="s" x="650" y="534" text-anchor="middle">what is missing, said</text>
+
+    <rect class="box" x="190" y="590" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="612" text-anchor="middle">Generate the answer</text>
+    <text class="s" x="380" y="631" text-anchor="middle">top 6 passages only · one citation per sentence</text>
+
+    <rect class="box" x="190" y="674" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="696" text-anchor="middle">Check every sentence</text>
+    <text class="s" x="380" y="715" text-anchor="middle">cited · figures match the page · NLI entailment</text>
+
+    <path class="dia" d="M380 760L510 804L380 848L250 804Z"/>
+    <text class="t" x="380" y="802" text-anchor="middle">Enough supported?</text>
+    <text class="s" x="380" y="819" text-anchor="middle">failing sentences removed</text>
+
+    <rect class="box" x="190" y="884" width="380" height="52" rx="8"/>
+    <text class="t" x="380" y="906" text-anchor="middle">Match language and script</text>
+    <text class="s" x="380" y="925" text-anchor="middle">romanized in, romanized out · figures must survive</text>
+
+    <rect class="done" x="190" y="968" width="380" height="52" rx="26"/>
+    <text class="t to" x="380" y="990" text-anchor="middle">Cited answer</text>
+    <text class="s" x="380" y="1009" text-anchor="middle">each citation opens its PDF page, passage highlighted</text>
+  </svg>
+  </figure>
+</section>
+
+<section>
+  <h2>3 · Evaluate and learn <small>research loop</small></h2>
+  <p>Running all three routes on Sakshya-Bench answers RQ1 and produces the labels the router is trained on. Every number in the report comes from the frozen test split.</p>
+  <figure>
+  <svg viewBox="0 0 760 340" role="img" aria-label="Evaluation and training flowchart">
+    <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+    <path class="ln" d="M250 56H265" marker-end="url(#a3)"/>
+    <path class="ln" d="M495 56H510" marker-end="url(#a3)"/>
+    <path class="ln" d="M625 92V140" marker-end="url(#a3)"/>
+    <path class="ln" d="M510 176H495" marker-end="url(#a3)"/>
+    <path class="ln" d="M265 176H250" marker-end="url(#a3)"/>
+    <path class="ln dash" d="M380 262V212" marker-end="url(#a3)"/>
+    <text class="lab" x="390" y="242">training data</text>
+
+    <rect class="box" x="20" y="20" width="230" height="72" rx="8"/>
+    <text class="t" x="135" y="43" text-anchor="middle">Build Sakshya-Bench</text>
+    <text class="s" x="135" y="62" text-anchor="middle">~60 documents · ~400 questions</text>
+    <text class="s" x="135" y="79" text-anchor="middle">4 slices, incl. unanswerable</text>
+
+    <rect class="box" x="265" y="20" width="230" height="72" rx="8"/>
+    <text class="t" x="380" y="43" text-anchor="middle">Split by document</text>
+    <text class="s" x="380" y="62" text-anchor="middle">train 50 · dev 15 · test 35 %</text>
+    <text class="s" x="380" y="79" text-anchor="middle">test frozen before tuning</text>
+
+    <rect class="box" x="510" y="20" width="230" height="72" rx="8"/>
+    <text class="t" x="625" y="43" text-anchor="middle">Run all three routes</text>
+    <text class="s" x="625" y="62" text-anchor="middle">on every training question</text>
+    <text class="s" x="625" y="79" text-anchor="middle">rank of the gold page kept</text>
+
+    <rect class="box" x="510" y="140" width="230" height="72" rx="8"/>
+    <text class="t" x="625" y="163" text-anchor="middle">Oracle label</text>
+    <text class="s" x="625" y="182" text-anchor="middle">route that ranks the gold page best</text>
+    <text class="s" x="625" y="199" text-anchor="middle">ties broken by cost</text>
+
+    <rect class="router" x="265" y="140" width="230" height="72" rx="8"/>
+    <text class="t" x="380" y="163" text-anchor="middle">Train router, set τ</text>
+    <text class="s" x="380" y="182" text-anchor="middle">boosted trees, grouped CV</text>
+    <text class="s" x="380" y="199" text-anchor="middle">τ from dev risk–coverage</text>
+
+    <rect class="done" x="20" y="140" width="230" height="72" rx="8"/>
+    <text class="t to" x="135" y="163" text-anchor="middle">Evaluate on frozen test</text>
+    <text class="s" x="135" y="182" text-anchor="middle">H1–H6 · ablations · cost</text>
+    <text class="s" x="135" y="199" text-anchor="middle">bootstrap 95% intervals</text>
+
+    <rect class="note" x="230" y="262" width="300" height="56" rx="8"/>
+    <text class="t" x="380" y="285" text-anchor="middle">Live questions → query_logs</text>
+    <text class="s" x="380" y="304" text-anchor="middle">features, chosen route, per-route scores</text>
+  </svg>
+  </figure>
+</section>
+
+<footer>Drawn from <code>docs/Review2_Plan.md</code> (§6 system design, §8 Sakshya-Bench, §9 evaluation) and its decision log up to 2026-10-04. Sizes such as ~60 documents and ~400 questions are plan targets, not results.</footer>
+</div>

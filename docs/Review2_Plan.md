@@ -342,21 +342,26 @@ Final H1–H6 results on the frozen test split, ablations, cost measurements, er
 
 ## 12. Literature survey
 
-The Review 1 deck listed only foundation papers (2020–2023). The Review 2 deck must include the seven multilingual RAG papers from the research-gaps review, because they define our gap. Citation details below come from the team's gaps review; they must be checked against the papers once the PDFs are re-downloaded (Section 15).
+The Review 1 deck listed only foundation papers (2020–2023). The Review 2 deck must include the seven multilingual RAG papers from the research-gaps review, because they define our gap. Checked against the papers' full text on 2026-12-31 (paper 1: against its ACL Anthology record and abstract, because its PDF is not in the folder).
 
 ### 12.1 Multilingual RAG papers (the gap)
 
 | # | Paper | What it does | Gap it leaves | Our response |
 | --- | --- | --- | --- | --- |
 | 1 | Park & Lee (2025). *Investigating Language Preference of Multilingual RAG Systems.* Findings of ACL 2025 | Shows retrievers and generators prefer high-resource / query language and Latin script; proposes DKM-RAG | No private OCR documents, page provenance or Indian deployment | Script-faithful answering (N5), H6 |
-| 2 | *Resource-Efficient Multilingual RAG for Indian Languages* (2026) | English embedding pipeline, translate only the output, 22 Indian languages | Does not test when direct vs translate vs hybrid is best | RQ1 comparison and learned router (N1), H1–H2 |
+| 2 | Bilvitha, Isravel & Dhas (2026). *Resource-Efficient Multilingual RAG: English-Only and Multilingual Embeddings for Indian Languages.* ICIRCA (our base paper) | One English embedding pipeline: non-English questions are translated to English and answers translated back. The abstract claims 22 Indian languages; its results table reports 15 | Does not test when direct vs translate vs hybrid is best | RQ1 comparison and learned router (N1), H1–H2 |
 | 3 | Xu, Zhu & Ba (2025). *M3-RAG: Unified Multimodal and Multilingual RAG* | Text + image retrieval with modality routing | No page-cited QA over private PDF/DOCX/scans on limited hardware | OCR-aware retrieval and page citations (N3), H4 |
 | 4 | Iscan, Ozara & Akbulut (2024). *Enhancing RAG Pipeline Performance with Translation-Based Embedding Strategies for Non-English Documents* | Translate to English before embedding | No policy for which queries benefit from translation | Learned router (N1), H2 |
-| 5 | *A Multilingual Intelligent Document Processing System* (2025) | Multilingual upload and QA | No retrieval comparison, faithfulness, out-of-scope handling or format-wise evaluation | Full evaluation protocol, Sakshya-Bench (C6) |
+| 5 | Kodali, Sanga, Kuruguti & Boppana (2025). *A Multilingual Intelligent Document Processing System.* TENCON | Multilingual upload and QA | No retrieval comparison, faithfulness, out-of-scope handling or format-wise evaluation | Full evaluation protocol, Sakshya-Bench (C6) |
 | 6 | Kabir et al. (2025). *LegalRAG: A Hybrid RAG System for Multilingual Legal Information Retrieval.* arXiv:2504.16121 | Bangla–English legal gazette QA with relevance checking and query refinement | Domain-specific; struggles with out-of-context questions | Evidence gate and abstention (N4), H5 |
 | 7 | Zoughi et al. (2026). *Hybrid Layered Retrieval and Task-Aware Embeddings for Efficient Persian RAG Systems* | FAQ + dense + BM25 + LLM fallback | Persian/FAQ-specific; latency rises on limited GPUs | Hybrid route for Indian languages under a T4/CPU budget, cost reporting |
+| 8 | Ranaldi, Haddow & Birch (2026). *Multilingual Retrieval-Augmented Generation for Knowledge-Intensive Question Answering Task.* Findings of EACL 2026, pp. 697–716 | **Closest prior work on RQ1.** Compares translating the question (tRAG), direct multilingual retrieval (MultiRAG) and translating the retrieved documents (CrossRAG, best) on MLQA, MKQA and XOR-TyDi QA | Open-domain public QA sets; no hybrid lexical route, no per-question choice, no scans, page citations or refusal | Per-question router (N1) on private-style scanned documents, H1–H2 |
+
+**Say this before an examiner does:** comparing question translation with direct retrieval is not new (paper 8, and paper 4 for document translation). Ours adds the hybrid route, a policy that chooses per question, and scanned Hindi and Marathi office documents with page-level gold.
 
 **Consolidated gap.** No surveyed study evaluates an end-to-end private-document RAG system that jointly compares direct, translation-based and hybrid retrieval for English and Indian languages while measuring citation correctness, answer-language fidelity, OCR robustness, abstention, latency and cost.
+
+**Also in the team's folder and now cited:** Chen et al. (*Benchmarking Large Language Models in Retrieval-Augmented Generation*: noise robustness and "negative rejection", the source of our refusal test); Louis, Déjean & Clinchant (*PISCO*, Findings of ACL 2025, pp. 15506–15521: compressing passages, an option for the slow local model); Sandaruwan et al. (*End-to-End Adaptation of LLMs for Low-Resource Languages*, IEEE Access vol. 14, 2026: a Sinhala model). That makes 24 distinct papers in the folder: the base paper and 23 others, plus Park & Lee, which is cited from its public record. Gurgurov et al. (arXiv:2406.10602) is from June 2024, not 2025.
 
 ### 12.2 Foundation papers (keep, but as background)
 
@@ -422,7 +427,7 @@ Slide-by-slide changes to turn `BE_RAG_Review1_Redesigned.pptx` into the Review 
 
 ## 15. Open items
 
-1. **Re-download the six empty paper PDFs** (Persian hybrid RAG, `2025.findings-acl.295.pdf`, Multilingual IDP, translation-based embeddings, LegalRAG, M3-RAG) and the Indian-languages paper, then verify every row of §12.1 and every cell of the novelty matrix in `docs/sakshya.html` against the papers themselves. Fill in missing author names for papers 2 and 5.
+1. **Done 2026-12-31.** Papers re-downloaded and §12.1 checked against them. Paper 1's PDF is still missing from the folder.
 2. **Illustrative numbers.** All example documents, amounts and scores in `docs/sakshya.html` are illustrative. Replace them with real results from Sakshya-Bench before showing them as findings.
 3. **Rebuild the deck** from §14.
 4. **Regenerate the synopsis PDF** (`create_rag_project_pdfs.ps1`) if the guide wants the synopsis updated to match this plan; the enhanced synopsis is already mostly consistent, except the reference list (add papers 2, 5 and the tools in §12.2).
