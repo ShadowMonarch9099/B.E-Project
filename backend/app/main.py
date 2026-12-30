@@ -62,7 +62,7 @@ def health() -> dict:
         "detector": {"name": "Magika", "version": magika.__version__, "model": get_magika().get_model_name()},
         "ocr": engine_status(),
         "database": db_status(),
-        "docx_converter": {"name": "LibreOffice", **docx_convert.status()},
+        "docx_converter": {"name": "LibreOffice or Word", **docx_convert.status()},
         "embedder": embedder.status(),
         "reranker": reranker.status(),
         "langid": langid.status(),

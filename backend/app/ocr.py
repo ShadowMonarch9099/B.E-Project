@@ -100,6 +100,7 @@ class PageResult:
     height: int | None = None
     has_ink: bool = False
     ocr_reason: str | None = None  # "no_text_layer", "legacy_font" or "broken_text" for OCR'd PDF pages
+    turned: int = 0  # degrees the page was turned counter-clockwise to be read
     # Words with Tesseract's block / paragraph / line numbers, for page-anchored ingestion.
     # Not part of the /api/ocr response.
     layout_words: list[dict] = field(default_factory=list)
@@ -141,11 +142,54 @@ def _prepare(image: Image.Image) -> Image.Image:
     return image
 
 
-def ocr_image(image: Image.Image, page: int) -> PageResult:
-    """OCR one page image; rebuild its lines and paragraphs from Tesseract's word table."""
+TURNS = {90: Image.Transpose.ROTATE_90, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_270}
+TRIAL_SIDE_PX = 2400  # orientations are compared on a smaller image, which is faster
+MIN_WORDS = 15  # fewer words than this on an inked page: perhaps the page lies on its side
+
+
+def _turn_back(box: list[int], angle: int, width: int, height: int) -> list[int]:
+    """A box on the page turned counter-clockwise by `angle`, in the coordinates of the page as it is."""
+    x0, y0, x1, y1 = box
+    if angle == 90:
+        return [width - y1, x0, width - y0, x1]
+    if angle == 180:
+        return [width - x1, height - y1, width - x0, height - y0]
+    return [y0, height - x1, y1, height - x0]
+
+
+def _good_words(image: Image.Image) -> int:
+    """How many words of three or more letters Tesseract reads with confidence."""
     import pytesseract
 
+    data = pytesseract.image_to_data(image, lang=OCR_LANGS, output_type=pytesseract.Output.DICT, timeout=PAGE_TIMEOUT_S)
+    return sum(1 for t, c in zip(data["text"], data["conf"]) if len(t.strip()) >= 3 and float(c) >= 70)
+
+
+def ocr_image(image: Image.Image, page: int) -> PageResult:
+    """OCR one page image. A page that reads badly is often a table scanned sideways (31 of the 37 flagged
+    pages of Sakshya-Bench), so its other orientations are tried and the best one is kept, with the
+    word boxes turned back to the page as the viewer shows it."""
     image = _prepare(image)
+    first = _ocr_upright(image, page)
+    if not (first.has_ink or first.words) or (len(first.words) >= MIN_WORDS and (first.confidence or 0) >= LOW_CONFIDENCE):
+        return first
+    small = image.copy()
+    small.thumbnail((TRIAL_SIDE_PX, TRIAL_SIDE_PX))
+    counts = {0: _good_words(small), **{a: _good_words(small.transpose(t)) for a, t in TURNS.items()}}
+    angle = max(counts, key=counts.get)
+    if angle == 0 or counts[angle] < max(5, 1.3 * counts[0]):
+        return first
+    turned = _ocr_upright(image.transpose(TURNS[angle]), page)
+    for w in (*turned.words, *turned.layout_words):
+        w["bbox"] = _turn_back(w["bbox"], angle, image.width, image.height)
+    turned.width, turned.height, turned.turned = image.width, image.height, angle
+    return turned
+
+
+def _ocr_upright(image: Image.Image, page: int) -> PageResult:
+    """OCR one page image as it is; rebuild its lines and paragraphs from Tesseract's word table."""
+    import pytesseract
+
     gray = image.convert("L")
     dark = gray.histogram()[:128]
     has_ink = sum(dark) / (gray.width * gray.height) > INK_SHARE

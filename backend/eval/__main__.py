@@ -73,6 +73,27 @@ def cmd_run(args) -> None:
     _save(result, _out(f"{args.split}-{args.name}"), args.resamples)
 
 
+def cmd_rescore(args) -> None:
+    """Score a finished run again with the pooled pages the AI judge accepted counted as gold too."""
+    from . import judge, metrics
+
+    _need_db()
+    result, docs = json.loads(Path(args.results).read_text(encoding="utf8")), data.documents()
+    records = {q["id"]: q for q in data.load_questions(args.questions, "all")}
+    for row in result["questions"]:
+        if row.get("skipped") or not row["answerable"]:
+            continue
+        gold = judge.with_extra_gold(records[row["id"]], docs)
+        row["gold"] = sorted(list(p) for p in gold)
+        for rec in row["systems"].values():
+            ranked = [tuple(p) for p in rec["ranked"]]
+            rec.update({k: round(v, 4) for k, v in metrics.retrieval_scores(ranked, gold).items()})
+            rec["evidence_in_top"] = bool(gold & {tuple(p) for p in rec["top"]})
+    result["meta"]["note"] = (result["meta"].get("note") or "") + " Pages that an AI judge found to answer the question " \
+        "as well (pooled from every system's top 5) count as right."
+    _save(result, Path(args.results).with_name(Path(args.results).stem + "-pooled.json"), args.resamples)
+
+
 def cmd_known_item(args) -> None:
     from . import known_item, runner
 
@@ -226,6 +247,28 @@ def cmd_vague(args) -> None:
     print(f"wrote {path} and {path.with_suffix('.md').name}")
 
 
+def cmd_judge(args) -> None:
+    from . import judge
+
+    _need_db()
+    judge.main(args.what, args.results)
+
+
+def cmd_claims(args) -> None:
+    from . import claims
+
+    if args.step == "make":
+        return claims.make()
+    _need_db()
+    cases = claims._cases(args.limit)
+    claims.score_all(cases)
+    result = {**claims.summary(cases), "cases": [{k: v for k, v in c.items() if not k.startswith("passage")} for c in cases],
+              "meta": {"command": runtime.command(), "commit": runtime.git_commit(), "date": runtime.now(),
+                       "machine": runtime.machine(), "note": data.AI_NOTE}}
+    _out("claims").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf8")
+    print(json.dumps({k: v for k, v in result.items() if k not in ("cases", "meta")}, indent=1))
+
+
 def cmd_public(args) -> None:
     from . import public
 
@@ -307,6 +350,16 @@ def main() -> None:
     p.add_argument("results", nargs="+", help="results of `run --split train --systems rq1`")
     p.add_argument("--dev", nargs="+", required=True)
     p.add_argument("--max-risk", type=float, default=0.1)
+    p = sub.add_parser("rescore")
+    p.add_argument("results")
+    p.add_argument("--questions", required=True)
+    p.add_argument("--resamples", type=int, default=1000)
+    p = sub.add_parser("judge")
+    p.add_argument("what", choices=["pages", "answers"])
+    p.add_argument("results", nargs="+")
+    p = sub.add_parser("claims")
+    p.add_argument("step", choices=["make", "run"])
+    p.add_argument("--limit", type=int)
     p = sub.add_parser("public")
     p.add_argument("--set", default="indicqa-mr", choices=["indicqa-hi", "indicqa-mr", "miracl-hi"])
     p.add_argument("--n", type=int, default=300)
@@ -317,7 +370,7 @@ def main() -> None:
     p.add_argument("--resamples", type=int, default=1000)
     args = ap.parse_args()
     {"run": cmd_run, "known-item": cmd_known_item, "noise": cmd_noise, "tau": cmd_tau, "cost": cmd_cost,
-     "answers": cmd_answers, "vague": cmd_vague, "train": cmd_train, "public": cmd_public, "report": cmd_report}[args.cmd](args)
+     "answers": cmd_answers, "vague": cmd_vague, "train": cmd_train, "public": cmd_public, "claims": cmd_claims, "judge": cmd_judge, "rescore": cmd_rescore, "report": cmd_report}[args.cmd](args)
 
 
 if __name__ == "__main__":

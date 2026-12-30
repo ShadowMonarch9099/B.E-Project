@@ -178,3 +178,27 @@ def test_dotted_abbreviations_do_not_end_a_sentence():
     mr = "मौजे शहापूर सि.स.नं. २०८०६ पै. ही जमीन आरक्षित आहे. पुढील सूचना."
     assert len(sentence_spans(mr)) == 2
     assert len(sentence_spans("The rate is 1.5. The next rule applies.")) == 2  # numbers still end sentences
+
+
+def _page(lines):
+    from app.ingest.pages import ExtractedPage
+
+    return ExtractedPage(1, "docx", 100, 100, [[[{"t": w, "b": [0, 0, 1, 1], "c": None} for w in x.split()] for x in lines]])
+
+
+def test_docx_spelling_replaces_a_garbled_text_layer():
+    from app.ingest.docx_text import repair
+
+    true = "शासन निर्णय शिवभोजन योजना प्रत्येक थाळीची किंमत ५० रुपये निश्चित".split()
+    page = _page(["शासन ननर्णय नशवभोजन योजना", "1. प्रत्येक थाळीची ककंमत ५० रुपये कनकित"])
+    report = repair([page], true)
+    text, _ = page.build()
+    assert text == "शासन निर्णय शिवभोजन योजना\n1. प्रत्येक थाळीची किंमत ५० रुपये निश्चित"
+    assert report["trusted"] and report["unresolved"] == 0
+    assert all(w["b"] == [0, 0, 1, 1] for line in page.paragraphs[0] for w in line)
+
+
+def test_docx_and_pdf_that_do_not_line_up_are_not_trusted():
+    from app.ingest.docx_text import repair
+
+    assert not repair([_page(["पूर्ण वेगळा मजकूर येथे आहे"])], ["English", "only"])["trusted"]

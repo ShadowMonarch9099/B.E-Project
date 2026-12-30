@@ -108,3 +108,34 @@ def test_ocr_endpoint_rejects_non_scannable_files(client):
 
 def test_health_reports_ocr(client):
     assert client.get("/api/health").json()["ocr"]["available"] is True
+
+
+def test_a_box_on_a_turned_page_goes_back_to_its_place():
+    """Turning the page and turning the box back must land on the same pixels."""
+    from PIL import Image
+
+    from app.ocr import TURNS, _turn_back
+
+    page = Image.new("L", (300, 200), 255)
+    page.paste(0, (40, 20, 90, 35))
+    for angle, turn in TURNS.items():
+        turned = page.transpose(turn)
+        x0, y0, x1, y1 = turned.point(lambda v: 255 - v).getbbox()
+        assert _turn_back([x0, y0, x1, y1], angle, *page.size) == [40, 20, 90, 35], angle
+
+
+@pytest.mark.skipif(not engine_status()["available"], reason="Tesseract with eng/hin/mar is not installed")
+def test_a_page_scanned_sideways_is_read():
+    import io
+
+    import pymupdf
+    from PIL import Image
+
+    from app.ocr import ocr_image
+
+    with pymupdf.open(stream=scanned_pdf(), filetype="pdf") as doc:
+        image = Image.open(io.BytesIO(doc[0].get_pixmap(dpi=300).tobytes("png")))
+    straight = ocr_image(image, 1)
+    side = ocr_image(image.transpose(Image.Transpose.ROTATE_270), 1)
+    assert straight.turned == 0 and "महाराष्ट्र" in straight.text
+    assert "महाराष्ट्र" in side.text  # Tesseract turns a simple page itself; a dense one is turned by us

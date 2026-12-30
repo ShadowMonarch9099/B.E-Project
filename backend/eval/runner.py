@@ -115,7 +115,7 @@ def run(questions: list[dict], systems: list[System], scope: str = "document", p
                        "override": bool(r.decision and r.decision.override),
                        "answered": r.gate.passed, "gate_score": round(r.gate.score, 4),
                        "evidence_in_top": bool(gold & top) if gold else None,
-                       "ranked": [list(p) for p in ranked[:RANKED_KEEP]]}
+                       "ranked": [list(p) for p in ranked[:RANKED_KEEP]], "top": sorted(list(p) for p in top)}
                 if gold:
                     rec.update({k: round(v, 4) for k, v in metrics.retrieval_scores(ranked, gold).items()})
                 if system.name == "sakshya" and r.decision:  # what the router and the gate are trained on

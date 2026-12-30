@@ -166,7 +166,7 @@ def _prepare_viewer(doc: Document, notes: list[str]) -> tuple[str | None, str]:
             docx_convert.docx_to_pdf(original, storage.resolve(rel))
             return rel, "page"
         except Exception as exc:
-            notes.append(f"Citations point to paragraphs, not pages: {exc}. Install LibreOffice and "
+            notes.append(f"Citations point to paragraphs, not pages: {exc}. Install LibreOffice or Word and "
                          "re-index to cite real pages.")
             return None, "paragraph"
     raise ValueError(f"Sakshya does not ingest {doc.label} files.")
@@ -221,6 +221,19 @@ def _page_stats(doc_id: str) -> dict:
     }
 
 
+def _docx_pages(doc: Document, viewer_path: str, ocr_ok: bool, pages) -> list[ExtractedPage]:
+    """The converted PDF's pages with the DOCX's own spelling (app/ingest/docx_text.py), or read
+    with OCR when the two do not line up."""
+    from . import docx_text
+
+    pages = list(pages)
+    report = docx_text.repair(pages, docx_text.words(storage.resolve(doc.original_path)))
+    _set_stats(doc.id, docx_text=report)
+    if report["trusted"] or not ocr_ok:
+        return pages
+    return list(extract_pdf(storage.resolve(viewer_path), ocr_ok, source_for_text="docx", distrust_devanagari=True))
+
+
 def _ingest(doc_id: str) -> None:
     with session_scope() as s:
         doc = s.get(Document, doc_id)
@@ -256,6 +269,8 @@ def _ingest(doc_id: str) -> None:
                             source_for_text="docx" if doc.label == "docx" else "native",
                             on_total=lambda n: _update(doc_id, progress_total=n, page_count=n),
                             distrust_devanagari=check is not None and not check.trusted)
+        if doc.label == "docx":
+            pages = _docx_pages(doc, viewer_path, ocr_ok, pages)
 
     done = 0
     for page in pages:
