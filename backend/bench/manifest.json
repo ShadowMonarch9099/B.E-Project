@@ -162,7 +162,7 @@
         "mr": 0.825
       },
       "ocr_share": 1.0,
-      "split": "dev",
+      "split": "train",
       "tuned_on": true
     },
     {
@@ -220,7 +220,7 @@
         "mr": 0.928
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "dev"
     },
     {
       "id": "mh-gr-09",
@@ -244,11 +244,11 @@
       "text_layer": "native",
       "detected_type": "pdf",
       "language_mix": {
-        "en": 0.405,
-        "mr": 0.595
+        "en": 0.403,
+        "mr": 0.597
       },
       "ocr_share": 1.0,
-      "split": "test",
+      "split": "train",
       "tuned_on": true
     },
     {
@@ -481,19 +481,19 @@
       "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
       "redistribute": false,
       "languages": [
-        "en"
+        "mr"
       ],
       "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
-      "scanned": false,
+      "scanned": true,
       "sha256": "4eced860524579f849a01c57f231b99fe4fe34067a315e301ab99ba8b1e309b1",
       "size_bytes": 2044257,
       "pages": 2,
       "text_layer": "native",
       "detected_type": "pdf",
       "language_mix": {
-        "en": 1.0
+        "mr": 1.0
       },
-      "ocr_share": 0.0,
+      "ocr_share": 1.0,
       "split": "train"
     },
     {
@@ -518,7 +518,7 @@
         "mr": 1.0
       },
       "ocr_share": 1.0,
-      "split": "dev"
+      "split": "test"
     },
     {
       "id": "kop-notice-04",
@@ -710,8 +710,8 @@
       "text_layer": "native",
       "detected_type": "pdf",
       "language_mix": {
-        "mr": 0.525,
-        "en": 0.461,
+        "mr": 0.527,
+        "en": 0.459,
         "hi": 0.015
       },
       "ocr_share": 0.794,
@@ -737,8 +737,8 @@
       "text_layer": "native",
       "detected_type": "pdf",
       "language_mix": {
-        "mr": 0.509,
-        "en": 0.458,
+        "mr": 0.508,
+        "en": 0.459,
         "hi": 0.033
       },
       "ocr_share": 0.761,
@@ -790,7 +790,7 @@
         "mr": 1.0
       },
       "ocr_share": 0.929,
-      "split": "train"
+      "split": "dev"
     },
     {
       "id": "sol-laq-05",
@@ -840,7 +840,7 @@
         "en": 1.0
       },
       "ocr_share": 1.0,
-      "split": "dev"
+      "split": "test"
     },
     {
       "id": "bpl-notice-01",
@@ -1093,20 +1093,21 @@
       "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
       "redistribute": false,
       "languages": [
-        "en"
+        "hi"
       ],
       "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
-      "scanned": false,
+      "scanned": true,
       "sha256": "45fd16b157fb8c84f4349f244276c33d4b63178235970785b5f5266d52c44dda",
       "size_bytes": 2841127,
       "pages": 9,
       "text_layer": "native",
       "detected_type": "pdf",
       "language_mix": {
-        "en": 0.941,
-        "hi": 0.059
+        "en": 0.054,
+        "hi": 0.929,
+        "mr": 0.017
       },
-      "ocr_share": 0.0,
+      "ocr_share": 0.889,
       "split": "train"
     },
     {
@@ -1133,7 +1134,7 @@
         "hi": 0.732
       },
       "ocr_share": 1.0,
-      "split": "train"
+      "split": "dev"
     },
     {
       "id": "pat-notice-05",
@@ -1279,11 +1280,11 @@
       "text_layer": "mixed",
       "detected_type": "pdf",
       "language_mix": {
-        "en": 0.298,
-        "hi": 0.657,
+        "en": 0.294,
+        "hi": 0.661,
         "mr": 0.045
       },
-      "ocr_share": 0.944,
+      "ocr_share": 1.0,
       "split": "train"
     },
     {
@@ -1478,8 +1479,8 @@
         "en": 0.98,
         "mr": 0.02
       },
-      "ocr_share": 0.083,
-      "split": "test",
+      "ocr_share": 0.167,
+      "split": "train",
       "tuned_on": true
     },
     {
@@ -1601,7 +1602,7 @@
       "language_mix": {
         "en": 1.0
       },
-      "ocr_share": 0.156,
+      "ocr_share": 0.188,
       "split": "train"
     },
     {
@@ -1697,7 +1698,13 @@
       "size_bytes": 424568,
       "pages": 3,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "test"
     },
     {
       "id": "sppu-03",
@@ -1708,14 +1715,20 @@
       "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
       "redistribute": false,
       "languages": [
-        "en"
+        "mr"
       ],
       "scanned": false,
       "sha256": "780e36ed3ea78e9c1fa4c7dfa17d78bc86397fc6df75dfdbe753b28d8d341d4f",
       "size_bytes": 397518,
       "pages": 1,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "mr": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "dev"
     },
     {
       "id": "sppu-04",
@@ -1733,7 +1746,13 @@
       "size_bytes": 535440,
       "pages": 6,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "dev"
     },
     {
       "id": "sppu-05",
@@ -1751,7 +1770,13 @@
       "size_bytes": 236870,
       "pages": 1,
       "text_layer": "scanned",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 1.0,
+      "split": "dev"
     },
     {
       "id": "sppu-06",
@@ -1769,7 +1794,13 @@
       "size_bytes": 227856,
       "pages": 1,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "test"
     },
     {
       "id": "sppu-07",
@@ -1787,7 +1818,13 @@
       "size_bytes": 325665,
       "pages": 6,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "test"
     },
     {
       "id": "gaz-01",
@@ -1798,14 +1835,22 @@
       "licence": "Indian government publication; the source site states no open licence, so the file is not redistributed here. Fetch it from the source URL.",
       "redistribute": false,
       "languages": [
+        "hi",
         "en"
       ],
-      "scanned": false,
+      "scanned": true,
       "sha256": "8568c6b508fe41826077da00110db831e555f14d68a3704677ce96db6513e34a",
       "size_bytes": 777746,
       "pages": 14,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 0.478,
+        "hi": 0.522
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.786,
+      "split": "train"
     },
     {
       "id": "gaz-02",
@@ -1823,7 +1868,13 @@
       "size_bytes": 408279,
       "pages": 1,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "train"
     },
     {
       "id": "nptel-01",
@@ -1841,7 +1892,14 @@
       "size_bytes": 137097,
       "pages": 10,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 0.995,
+        "mr": 0.005
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "train"
     },
     {
       "id": "nptel-02",
@@ -1859,7 +1917,13 @@
       "size_bytes": 86501,
       "pages": 11,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 1.0
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "test"
     },
     {
       "id": "nptel-03",
@@ -1877,7 +1941,14 @@
       "size_bytes": 420813,
       "pages": 21,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 0.998,
+        "mr": 0.002
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "train"
     },
     {
       "id": "nptel-04",
@@ -1895,8 +1966,47 @@
       "size_bytes": 115620,
       "pages": 11,
       "text_layer": "native",
-      "detected_type": "pdf"
+      "detected_type": "pdf",
+      "language_mix": {
+        "en": 0.991,
+        "mr": 0.009
+      },
+      "languages_source": "IndicLID over the indexed chunks (share of tokens, at least 10%)",
+      "ocr_share": 0.0,
+      "split": "train"
     }
   ],
-  "frozen": null
+  "frozen": {
+    "at": "2026-12-30T19:36:22+00:00",
+    "hash": "fc1b18c03df4e599",
+    "test": [
+      "bpl-notice-02",
+      "bpl-notice-03",
+      "bpl-notice-04",
+      "bpl-notice-06",
+      "coi-diglot",
+      "kop-charter-01",
+      "kop-charter-02",
+      "kop-laq-01",
+      "kop-laq-02",
+      "kop-laq-06",
+      "kop-notice-03",
+      "kop-notice-08",
+      "nhm-asha-en-05",
+      "nhm-asha-en-06",
+      "nhm-asha-en-10",
+      "nhm-asha-en-12",
+      "nptel-02",
+      "pat-notice-02",
+      "pat-notice-05",
+      "pat-notice-06",
+      "sol-laq-01",
+      "sol-laq-02",
+      "sol-laq-03",
+      "sol-laq-06",
+      "sppu-02",
+      "sppu-06",
+      "sppu-07"
+    ]
+  }
 }

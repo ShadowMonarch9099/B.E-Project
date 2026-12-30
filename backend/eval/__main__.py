@@ -226,6 +226,18 @@ def cmd_vague(args) -> None:
     print(f"wrote {path} and {path.with_suffix('.md').name}")
 
 
+def cmd_public(args) -> None:
+    from . import public
+
+    public.fetch()
+    result = public.run(args.set, args.n, args.romanized, args.rerank_top)
+    result["meta"] = {"command": runtime.command(), "commit": runtime.git_commit(), "date": runtime.now(),
+                      "machine": runtime.machine()}
+    path = _out(f"public-{args.set}{'-romanized' if args.romanized else ''}")
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf8")
+    print(json.dumps({k: v for k, v in result.items() if k != "meta"}, indent=1))
+
+
 def cmd_train(args) -> None:
     from . import train
 
@@ -295,12 +307,17 @@ def main() -> None:
     p.add_argument("results", nargs="+", help="results of `run --split train --systems rq1`")
     p.add_argument("--dev", nargs="+", required=True)
     p.add_argument("--max-risk", type=float, default=0.1)
+    p = sub.add_parser("public")
+    p.add_argument("--set", default="indicqa-mr", choices=["indicqa-hi", "indicqa-mr", "miracl-hi"])
+    p.add_argument("--n", type=int, default=300)
+    p.add_argument("--romanized", action="store_true")
+    p.add_argument("--rerank-top", type=int, default=20)
     p = sub.add_parser("report")
     p.add_argument("results")
     p.add_argument("--resamples", type=int, default=1000)
     args = ap.parse_args()
     {"run": cmd_run, "known-item": cmd_known_item, "noise": cmd_noise, "tau": cmd_tau, "cost": cmd_cost,
-     "answers": cmd_answers, "vague": cmd_vague, "train": cmd_train, "report": cmd_report}[args.cmd](args)
+     "answers": cmd_answers, "vague": cmd_vague, "train": cmd_train, "public": cmd_public, "report": cmd_report}[args.cmd](args)
 
 
 if __name__ == "__main__":

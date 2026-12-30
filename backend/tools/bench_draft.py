@@ -1,8 +1,8 @@
 """Draft Sakshya-Bench questions with a language model (plan section 8.2: "an LLM may draft").
 
-    python tools/bench_draft.py draft out.jsonl --total 440   # questions with a page and a quoted span
+    python tools/bench_draft.py draft out.jsonl --total 500   # questions with a page and a quoted span
     python tools/bench_draft.py second out.jsonl --all        # a different model finds page and span again
-    python tools/bench_draft.py finish out.jsonl drop.txt     # -> bench/questions.jsonl, status "ai_checked"
+    python tools/bench_draft.py finish out.jsonl drop.txt --one-doc one.txt   # -> bench/questions.jsonl, "ai_checked"
 
 Each question is written from one page, and must quote its evidence word for word; a question whose
 quote is not found on the page is thrown away. `second` shows another model the question and the
@@ -30,8 +30,8 @@ from app import config  # noqa: E402,F401  (loads backend/.env)
 from app.bench import manifest as man  # noqa: E402
 from app.db import Document, Page, init_db, session_scope  # noqa: E402
 
-DRAFTER = os.environ.get("SAKSHYA_DRAFT_MODEL", "openai/gpt-oss-120b")
-SECOND = os.environ.get("SAKSHYA_SECOND_MODEL", "deepseek/deepseek-v4.1-flash")
+DRAFTER = os.environ.get("SAKSHYA_DRAFT_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
+SECOND = os.environ.get("SAKSHYA_SECOND_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
 LANG = {"en": "English", "hi": "Hindi in Devanagari", "mr": "Marathi in Devanagari",
         "rom_hi": "Hinglish: Hindi typed in Roman letters, the way people text",
         "rom_mr": "Marathi typed in Roman letters, the way people text"}
@@ -69,27 +69,51 @@ Return only JSON: {{"questions": [{{"question": "...", "why_missing": "..."}}]}}
 EXTRACTS:
 {text}"""
 
-SECOND_PROMPT = """You are annotating evidence. Below is a document, page by page, then a question.
-Find the ONE page that best answers the question and copy the shortest passage from it that supports the answer, \
-character for character. If no page answers it, use page 0 and an empty evidence.
-
-Return only JSON: {{"page": 3, "evidence": "..."}}
+SECOND_PROMPT = """Below are pages of a public document, then {n} question(s). For each question, find the one page \
+that best answers it.
 
 {text}
 
-QUESTION: {question}"""
+QUESTIONS:
+{questions}
+
+For each question: if a page states the answer, give its number and copy the shortest passage that supports the \
+answer, character for character, 5 to 40 words. If no page states the answer (the topic alone is not enough), \
+use page 0 and an empty evidence. Do not guess.
+
+Return only JSON: {{"answers": [{{"q": 1, "page": 0, "evidence": ""}}]}} with one entry per question."""
 
 
-def client() -> openai.AsyncOpenAI:
-    return openai.AsyncOpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"],
-                              timeout=120, max_retries=3)
+HOSTS = {"openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+         "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY"),
+         "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY")}
+
+
+def client(host: str = "nvidia") -> openai.AsyncOpenAI:
+    url, key = HOSTS[host]
+    return openai.AsyncOpenAI(base_url=url, api_key=os.environ[key], timeout=100, max_retries=4)
+
+
+GROUP = 5  # questions about one document per call
+
+
+async def _call(c, model: str, prompt: str, max_tokens: int, extra: dict):
+    return await c.chat.completions.create(model=model, messages=[{"role": "user", "content": prompt}],
+                                           max_tokens=max_tokens, temperature=0.4, extra_body=extra)
 
 
 async def ask(c, model: str, prompt: str, max_tokens: int = 6000) -> dict:
     for attempt in range(3):
-        extra = {"reasoning": {"effort": "low"}} if "gpt-oss" in model else {}
-        r = await c.chat.completions.create(model=model, messages=[{"role": "user", "content": prompt}],
-                                            max_tokens=max_tokens, temperature=0.4, extra_body=extra)
+        extra = {"reasoning": {"effort": "low"}} if "openrouter" in str(c.base_url) else \
+            {"chat_template_kwargs": {"enable_thinking": False}} if "nemotron" in model else {}
+        for wait in (10, 20, 30, 45, 60, 0):  # a free tier's rate limit: wait, then go on
+            try:
+                r = await _call(c, model, prompt, max_tokens, extra)
+                break
+            except openai.RateLimitError:
+                if not wait:
+                    raise
+                await asyncio.sleep(wait)
         text = (r.choices[0].message.content or "") if r.choices else ""
         m = re.search(r"\{.*\}", text, re.DOTALL)
         if m:
@@ -177,7 +201,7 @@ async def draft(args) -> None:
     groups: dict[tuple, list] = {}
     for job in plan(list(docs.values()), args.total):
         groups.setdefault((job["doc"], job["page"]), []).append(job)
-    c, gate, f = client(), asyncio.Semaphore(args.parallel), out.open("a", encoding="utf8")
+    c, gate, f = client(args.host), asyncio.Semaphore(args.parallel), out.open("a", encoding="utf8")
     kept = [0, 0]
 
     def write(row):
@@ -235,33 +259,56 @@ async def second(args) -> None:
     path = Path(args.out)
     rows = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
     docs = {d["id"]: d for d in load_docs()}
-    c, gate = client(), asyncio.Semaphore(args.parallel)
+    c, gate = client(args.host), asyncio.Semaphore(args.parallel)
     from app.bench.store import needs_second
 
-    async def one(row):
-        if row.get("second") or not (args.all or needs_second(row["id"])):
-            return
-        d = docs[row["doc"]]
-        items = list(d["all"].items())
-        if sum(len(t) for _, t in items) > args.max_chars:  # long file: a window that holds the page, at random
-            rng = random.Random(row["id"])
-            size = max(1, args.max_chars // 3000)
-            centre = [p for p, _ in items].index(row["page"]) if row["page"] else rng.randrange(len(items))
-            start = max(0, min(len(items) - size, centre - rng.randrange(size)))
-            items = items[start:start + size]
-        text = "\n\n".join(f"=== PAGE {p} ===\n{t}" for p, t in items)
-        async with gate:
-            res = await ask(c, args.model, SECOND_PROMPT.format(text=text, question=row["question"]), 1500)
-        if "page" not in res:
-            return
-        page = int(res["page"] or 0)
-        span = locate(d["all"].get(page, ""), str(res.get("evidence") or "")) if page else None
-        row["second"] = {"by": args.model, "page": page or None, "pages_shown": len(items),
-                         "span_start": span and span[0], "span_end": span and span[1],
-                         "span": d["all"][page][span[0]:span[1]] if span else None}
+    skip = {w.split()[0] for w in Path(args.skip).read_text(encoding="utf8").splitlines()} if args.skip else set()
 
-    results = await asyncio.gather(*(one(r) for r in rows), return_exceptions=True)
-    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf8")
+    todo: dict[str, list[dict]] = {}
+    for row in rows:
+        if not (row["id"] in skip or row.get("second") or row["drafted_by"] == args.model
+                or not (args.all or needs_second(row["id"]))):
+            todo.setdefault(row["doc"], []).append(row)
+    groups = [(doc, g[i:i + GROUP]) for doc, g in todo.items() for i in range(0, len(g), GROUP)]
+
+    def shown(d: dict, group: list[dict]) -> dict[int, str]:
+        """The whole document, or for a long one a few pages around each question's page (at a random
+        offset, so that the position gives nothing away) and at random for the unanswerable ones."""
+        pages = list(d["all"])
+        if sum(map(len, d["all"].values())) <= args.max_chars:
+            return d["all"]
+        size, keep = max(2, args.max_chars // 3000 // len(group)), set()
+        for row in group:
+            rng = random.Random(row["id"])
+            centre = pages.index(row["page"]) if row["page"] else rng.randrange(len(pages))
+            start = max(0, min(len(pages) - size, centre - rng.randrange(size)))
+            keep.update(pages[start:start + size])
+        return {p: d["all"][p] for p in pages if p in keep}
+
+    async def one(doc: str, group: list[dict]):
+        d = docs[doc]
+        pages = shown(d, group)
+        text = "\n\n".join(f"=== PAGE {p} ===\n{t}" for p, t in pages.items())
+        asked = "\n".join(f"{i}. {r['question']}" for i, r in enumerate(group, 1))
+        async with gate:
+            res = await ask(c, args.model, SECOND_PROMPT.format(n=len(group), text=text, questions=asked), 4000)
+        for item in res.get("answers") or []:
+            n = int(item.get("q") or 0)
+            if not 1 <= n <= len(group):
+                continue
+            page = int(item.get("page") or 0)
+            span = locate(d["all"].get(page, ""), str(item.get("evidence") or "")) if page else None
+            group[n - 1]["second"] = {
+                "by": args.model, "page": page or None, "pages_shown": len(pages),
+                "span_start": span and span[0], "span_end": span and span[1],
+                "span": d["all"][page][span[0]:span[1]] if span else None}
+        save()
+
+    def save() -> None:
+        path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf8")
+
+    results = await asyncio.gather(*(one(d, g) for d, g in groups), return_exceptions=True)
+    save()
     have = [r for r in rows if r.get("second")]
     same = sum(r["second"]["page"] == r["page"] for r in have)
     print(f"second annotation on {len(have)}, same page {same}, errors {[repr(e)[:90] for e in results if e][:3]}")
@@ -280,6 +327,7 @@ def finish(args) -> None:
     rows = [json.loads(line) for line in Path(args.out).read_text(encoding="utf8").splitlines()]
     drop = {w.split()[0] for w in Path(args.drop).read_text(encoding="utf8").splitlines() if w.strip()} \
         if Path(args.drop).exists() else set()
+    one = set(Path(args.one_doc).read_text(encoding="utf8").split()) if args.one_doc else set()
     docs = {d["id"]: d for d in man.load()["documents"]}
     why, seen, out, pairs = Counter(), set(), [], []
     for r in rows:
@@ -298,7 +346,10 @@ def finish(args) -> None:
         seen.add((r["doc"], key))
         d = docs[r["doc"]]
         lang = {"rom_hi": "hi", "rom_mr": "mr"}.get(r["want"], r["want"])
+        latin = lang != "en" and script_of(r["question"]) == "latin"  # what was typed, not what was asked for
         slice_ = r["slice"]
+        if slice_ != "unanswerable":
+            slice_ = "romanized" if latin else "same_language"
         if slice_ in ("same_language", "cross_language"):  # by the document's languages as indexed
             slice_ = "same_language" if lang in (d.get("languages") or [])[:1] else "cross_language"
 
@@ -307,13 +358,14 @@ def finish(args) -> None:
                     "span": span, "span_start": start, "span_end": end, "annotator": by}
 
         out.append({"id": r["id"], "question": r["question"], "slice": slice_, "lang": lang,
-                    "script": "latin" if r["want"].startswith("rom") else script_of(r["question"]),
+                    "script": "latin" if latin else script_of(r["question"]),
                     "answerable": r["answerable"], "status": "ai_checked", "split": d.get("split"), "document": r["doc"],
                     "sha256": d["sha256"], "answer": r.get("answer"),
                     "gold": gold(r["page"], r["span_start"], r["span_end"], r["span"], r["drafted_by"]) if r["page"] else None,
                     "second": gold(s2["page"], s2["span_start"], s2["span_end"], s2["span"], s2["by"])
                     if s2["page"] else None,
-                    "created_by": r["drafted_by"], "for_people": needs_second(r["id"])})
+                    "created_by": r["drafted_by"], "for_people": needs_second(r["id"]),
+                    "needs_document": r["id"] in one})
     path = config.BACKEND_DIR / "bench" / "questions.jsonl"
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out), encoding="utf8")
     facts = {"written": len(out), "dropped": dict(why), "by_slice": dict(Counter(r["slice"] for r in out)),
@@ -331,10 +383,14 @@ if __name__ == "__main__":
         p = sub.add_parser(name)
         p.add_argument("out")
         p.add_argument("--model", default=model)
+        p.add_argument("--host", default="nvidia", choices=list(HOSTS))
         p.add_argument("--parallel", type=int, default=6)
+        p.add_argument("--skip", help="file of ids to leave out")
     p = sub.add_parser("finish")
     p.add_argument("out")
-    p.add_argument("drop")
+    p.add_argument("drop", help="ids to leave out, one per line, with the reason after the id")
+    p.add_argument("--one-doc", help="ids that make sense only once a document is chosen (\"what is its date?\"): "
+                                     "left out of collection-wide runs")
     sub.choices["draft"].add_argument("--total", type=int, default=440)
     sub.choices["second"].add_argument("--all", action="store_true")
     sub.choices["second"].add_argument("--max-chars", type=int, default=60000)

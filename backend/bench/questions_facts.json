@@ -1,0 +1,35 @@
+{
+  "written": 399,
+  "dropped": {
+    "reviewer": 61,
+    "second model found no answer": 7,
+    "second model found an answer": 7,
+    "no second annotation": 11
+  },
+  "by_slice": {
+    "cross_language": 120,
+    "romanized": 59,
+    "same_language": 162,
+    "unanswerable": 58
+  },
+  "by_lang": {
+    "en": 138,
+    "hi": 83,
+    "mr-latn": 39,
+    "mr": 105,
+    "hi-latn": 34
+  },
+  "by_split": {
+    "train": 205,
+    "dev": 63,
+    "test": 131
+  },
+  "documents": 74,
+  "agreement_between_two_models": {
+    "double_annotated": 419,
+    "page_agreement": 0.864,
+    "page_kappa": 0.86,
+    "span_pairs": 316,
+    "span_token_f1": 0.75
+  }
+}

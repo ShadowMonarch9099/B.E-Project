@@ -86,6 +86,10 @@ def run(questions: list[dict], systems: list[System], scope: str = "document", p
                    "doc_type": (gold_doc or base or {}).get("doc_type"),
                    "document": (base or {}).get("manifest_id"),
                    "gold": sorted([list(p) for p in gold]), "systems": {}}
+            if scope == "collection" and q.get("needs_document"):
+                row["skipped"] = "makes sense only once a document is chosen"
+                out.append(row)
+                continue
             if scope == "document" and base is None:
                 row["skipped"] = "its document is not indexed in the app"
                 out.append(row)
