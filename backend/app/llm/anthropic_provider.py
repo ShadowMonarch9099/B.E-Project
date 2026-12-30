@@ -69,8 +69,8 @@ def build_messages(request: AnswerRequest) -> tuple[list[dict], list[int]]:
         order.extend(p.chunk_id for p in turn.passages)
         messages.append({"role": "assistant", "content": [{"type": "text", "text": turn.answer}]})
     last = [*(document_block(p) for p in request.passages), {"type": "text", "text": request.question}]
-    if request.answer_language:
-        last.append({"type": "text", "text": request.answer_language})
+    if request.closing():
+        last.append({"type": "text", "text": request.closing()})
     messages.append({"role": "user", "content": last})
     order.extend(p.chunk_id for p in request.passages)
     return messages, order
@@ -149,6 +149,9 @@ class AnthropicProvider:
 
     async def rewrite(self, sentences: list[str], instruction: str) -> tuple[list[str], str] | None:
         return None  # not implemented for Claude: a wrong-language answer is shown as written, with a note
+
+    async def complete(self, system: str, user: str, max_tokens: int = 1000) -> tuple[str, str] | None:
+        return None  # not implemented for Claude: loose questions are searched as typed
 
     async def stream(self, request: AnswerRequest) -> AsyncIterator[AnswerEvent]:
         if not key_configured():

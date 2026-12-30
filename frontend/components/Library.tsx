@@ -12,6 +12,8 @@ export default function Library({
   loading,
   uploads,
   selectedId,
+  allSelected,
+  onSelectAll,
   busy,
   maxFileMb,
   onFiles,
@@ -26,6 +28,8 @@ export default function Library({
   loading: boolean;
   uploads: UploadItem[];
   selectedId: string | null;
+  allSelected: boolean;
+  onSelectAll: () => void;
   busy: Set<string>;
   maxFileMb: number;
   onFiles: (files: FileList | null) => void;
@@ -40,6 +44,8 @@ export default function Library({
   const shown = filter.trim()
     ? docs.filter((d) => d.filename.toLowerCase().includes(filter.trim().toLowerCase()))
     : docs;
+
+  const ready = docs.filter((d) => d.status === "indexed").length;
 
   return (
     <aside className="library" aria-label="Your documents">
@@ -56,6 +62,20 @@ export default function Library({
               Clear all
             </button>
           )}
+        </div>
+      )}
+
+      {ready > 1 && (
+        <div className={`docrow docrow--all${allSelected ? " docrow--selected" : ""}`}>
+          <button type="button" className="docrow__main" onClick={onSelectAll} aria-pressed={allSelected}>
+            <span className="stamp docrow__stamp" aria-hidden>
+              ALL
+            </span>
+            <span className="docrow__text">
+              <span className="docrow__name">All documents</span>
+              <span className="docrow__meta">Not sure which file? Ask all {ready}</span>
+            </span>
+          </button>
         </div>
       )}
 

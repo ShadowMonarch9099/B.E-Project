@@ -57,6 +57,8 @@ class QueryAnalysis:
     english: str | None = None
     english_model: str | None = None
     numbers: list[str] = field(default_factory=list)
+    # Other wordings of a loose question (app/retrieval/rewrite.py); searched like the views above.
+    expansions: list[str] = field(default_factory=list)
     latency_ms: dict = field(default_factory=dict)
     errors: dict = field(default_factory=dict)  # a model that failed; the question still runs
 
@@ -67,6 +69,8 @@ class QueryAnalysis:
             out["devanagari"] = self.devanagari
         if self.english:
             out["english"] = self.english
+        for i, text in enumerate(self.expansions, start=1):
+            out[f"rewrite_{i}"] = normalize(text)
         return out
 
     def as_log(self) -> dict:

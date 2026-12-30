@@ -51,10 +51,13 @@ def create(body: NewConversation, s: Session = Depends(get_session)) -> dict:
 
 
 @router.get("", dependencies=[Depends(require_db)])
-def list_conversations(doc_id: str | None = Query(None), s: Session = Depends(get_session)) -> dict:
+def list_conversations(doc_id: str | None = Query(None), all_documents: bool = Query(False),
+                       s: Session = Depends(get_session)) -> dict:
     stmt = select(Conversation).order_by(Conversation.created_at.desc())
     if doc_id is not None:
         stmt = stmt.where(Conversation.doc_id == doc_id)
+    elif all_documents:  # conversations that search every document
+        stmt = stmt.where(Conversation.doc_id.is_(None))
     return {"conversations": [conversation_view(c) for c in s.scalars(stmt).all()]}
 
 

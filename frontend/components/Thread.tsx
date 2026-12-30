@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { useDetails } from "@/lib/details";
 import { LANG_NAME, percent } from "@/lib/format";
-import type { AbstainPayload, AnswerPayload, ChatMessage, Citation, ErrorPayload, NearestPage } from "@/lib/types";
+import type { AbstainPayload, AnswerPayload, ChatMessage, Citation, ErrorPayload, NearestPage, Understanding } from "@/lib/types";
 import WhyRoute from "./WhyRoute";
 
 export type OpenCitation = (c: Citation) => void;
 
 export interface PendingAnswer {
   question: string;
-  stage: "retrieving" | "answering";
+  stage: "retrieving" | "understanding" | "rephrasing" | "answering";
   text: string;
   showQuestion: boolean; // false once the server has stored (and returned) the question
 }
@@ -23,9 +23,54 @@ function chipLabel(c: Citation): string {
   return c.label ?? (c.anchor === "paragraph" ? `¶ ${c.para_idx + 1}` : `p. ${c.page_no}`);
 }
 
+const STAGE: Record<PendingAnswer["stage"], string> = {
+  retrieving: "Searching the pages…",
+  understanding: "Connecting this to your last question…",
+  rephrasing: "Not a clear match yet. Trying other wordings…",
+  answering: "Writing a cited answer…",
+};
+
+/** Questions the user can ask with one click. */
+export function Suggestions({ items, onAsk, label }: { items: string[]; onAsk: (q: string) => void; label: string }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="suggest" role="group" aria-label={label}>
+      <span className="suggest__label">{label}</span>
+      {items.map((q) => (
+        <button key={q} type="button" className="suggest__item" onClick={() => onAsk(q)}>
+          {q}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// How a loose question was read, so a wrong reading is easy to spot and correct.
+function ReadAs({ u }: { u?: Understanding }) {
+  const { on: details } = useDetails();
+  if (!u) return null;
+  return (
+    <>
+      {u.understood && (
+        <p className="read-as">
+          Read as: <q>{u.understood}</q>
+        </p>
+      )}
+      {details && u.searched.length > 0 && (
+        <p className="msg-note">
+          The first search was weak{u.first_score !== null ? ` (${u.first_score.toFixed(2)})` : ""}, so Sakshya also searched:{" "}
+          {u.searched.map((s) => `“${s}”`).join(", ")}
+          {u.rewrite_model ? ` (${u.rewrite_model})` : ""}.
+        </p>
+      )}
+    </>
+  );
+}
+
 // Stamp-style chips after a cited sentence; a dashed "check" mark when the page's OCR
 // confidence is low (plan N3).
-export function CiteChips({ citations, onOpen }: { citations: Citation[]; onOpen: OpenCitation }) {
+// With several documents searched, the chip names the file too.
+export function CiteChips({ citations, onOpen, showFile }: { citations: Citation[]; onOpen: OpenCitation; showFile?: boolean }) {
   const { on: details } = useDetails();
   const seen = new Set<string>();
   const unique = citations.filter((c) => {
@@ -50,6 +95,7 @@ export function CiteChips({ citations, onOpen }: { citations: Citation[]; onOpen
           }${c.cited_text ? `\n“${c.cited_text.slice(0, 160)}”` : ""}`}
           onClick={() => onOpen(c)}
         >
+          {showFile && <span className="cite-chip__file">{c.filename.replace(/\.\w+$/, "")}</span>}
           {chipLabel(c)}
           {c.check_page && <span className="cite-chip__check">check</span>}
         </button>
@@ -92,7 +138,7 @@ function fidelityNote(payload: AnswerPayload): string | null {
     `${f.repair.includes("transliterated") ? `, in ${script}` : ""} (${f.repair_model ?? "machine translation"}).`;
 }
 
-function Answer({ payload, onOpen }: { payload: AnswerPayload; onOpen: OpenCitation }) {
+function Answer({ payload, onOpen, showFile }: { payload: AnswerPayload; onOpen: OpenCitation; showFile?: boolean }) {
   const [devanagari, setDevanagari] = useState(false);
   // Answers stored before verification existed have segments instead of sentences.
   const parts = payload.sentences ?? (payload.segments ?? []).map((g) => ({ ...g, devanagari: null, original: null }));
@@ -106,7 +152,7 @@ function Answer({ payload, onOpen }: { payload: AnswerPayload; onOpen: OpenCitat
         {parts.map((x, i) => (
           <span key={i} className="answer-seg" title={x.original ? `As the model wrote it: ${x.original}` : undefined}>
             {devanagari && x.devanagari ? x.devanagari : x.text}
-            {x.citations.length > 0 && <CiteChips citations={x.citations} onOpen={onOpen} />}
+            {x.citations.length > 0 && <CiteChips citations={x.citations} onOpen={onOpen} showFile={showFile} />}
             {payload.sentences && i < parts.length - 1 ? " " : ""}
           </span>
         ))}
@@ -146,7 +192,21 @@ function Answer({ payload, onOpen }: { payload: AnswerPayload; onOpen: OpenCitat
   );
 }
 
-function AssistantMessage({ m, onOpen, onRetry }: { m: ChatMessage; onOpen: OpenCitation; onRetry?: () => void }) {
+function AssistantMessage({
+  m,
+  onOpen,
+  onRetry,
+  onAsk,
+  onAskAll,
+  allDocuments,
+}: {
+  m: ChatMessage;
+  onOpen: OpenCitation;
+  onRetry?: () => void;
+  onAsk: (question: string) => void;
+  onAskAll?: () => void;
+  allDocuments: boolean;
+}) {
   const { on: details } = useDetails();
   const p = m.payload as AnswerPayload | AbstainPayload | ErrorPayload;
   if (m.status === "abstained" && p.kind === "abstain") {
@@ -158,16 +218,23 @@ function AssistantMessage({ m, onOpen, onRetry }: { m: ChatMessage; onOpen: Open
         <p className="answer-text">
           {p.unsupported
             ? "The answer could not be backed by the pages, so it is not shown. These pages came closest:"
-            : "This document does not seem to answer that. These pages came closest:"}
+            : `${allDocuments ? "Your documents do" : "This document does"} not seem to answer that. These pages came closest:`}
         </p>
+        <ReadAs u={p.understanding} />
         {details && (
           <p className="msg-note">
             {p.unsupported
               ? `The answer model replied, but its answer was withheld: ${p.reason}`
-              : `Sakshya did not call the answer model: ${p.reason}.`}
+              : `${p.reason}${p.reason.endsWith(".") ? "" : "."}`}
           </p>
         )}
         <NearestList pages={p.nearest} onOpen={onOpen} />
+        {onAskAll && (
+          <button type="button" className="btn-text" onClick={onAskAll}>
+            Look in all documents
+          </button>
+        )}
+        <Suggestions items={p.suggestions ?? []} onAsk={onAsk} label="This does cover" />
         {details && p.routing && <WhyRoute routing={p.routing} />}
       </div>
     );
@@ -200,7 +267,8 @@ function AssistantMessage({ m, onOpen, onRetry }: { m: ChatMessage; onOpen: Open
   }
   return (
     <div className="msg msg--assistant">
-      {p.kind === "answer" ? <Answer payload={p} onOpen={onOpen} /> : <p className="answer-text">{m.content}</p>}
+      {p.kind === "answer" && <ReadAs u={p.understanding} />}
+      {p.kind === "answer" ? <Answer payload={p} onOpen={onOpen} showFile={allDocuments} /> : <p className="answer-text">{m.content}</p>}
       {details && p.kind === "answer" && p.routing && <WhyRoute routing={p.routing} />}
     </div>
   );
@@ -218,12 +286,16 @@ export default function Thread({
   error,
   onOpen,
   onRetry,
+  onAskAll,
+  allDocuments,
 }: {
   messages: ChatMessage[];
   pending: PendingAnswer | null;
   error: string | null;
   onOpen: OpenCitation;
   onRetry: (question: string) => void;
+  onAskAll?: (question: string) => void; // set when one of several documents is searched
+  allDocuments: boolean;
 }) {
   return (
     <ol className="thread" aria-live="polite">
@@ -237,7 +309,14 @@ export default function Thread({
             {m.role === "user" ? (
               <div className="msg msg--user">{m.content}</div>
             ) : (
-              <AssistantMessage m={m} onOpen={onOpen} onRetry={prevUser ? () => onRetry(prevUser.content) : undefined} />
+              <AssistantMessage
+                m={m}
+                onOpen={onOpen}
+                onRetry={prevUser ? () => onRetry(prevUser.content) : undefined}
+                onAsk={onRetry}
+                onAskAll={onAskAll && prevUser ? () => onAskAll(prevUser.content) : undefined}
+                allDocuments={allDocuments}
+              />
             )}
           </li>
         );
@@ -263,7 +342,7 @@ export default function Thread({
                     <i />
                     <i />
                   </span>
-                  {pending.stage === "retrieving" ? "Searching the document…" : "Writing a cited answer…"}
+                  {STAGE[pending.stage]}
                 </p>
               )}
             </div>

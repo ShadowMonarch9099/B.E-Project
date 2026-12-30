@@ -52,6 +52,20 @@ class Preset:
     model_env: str
     default_model: str
     headers: tuple = ()
+    timeout_s: float | None = None  # None: TIMEOUT_S
+
+
+# A model on this computer: llama.cpp's server (`python -m app.llm serve`) or anything else that
+# speaks the same API (Ollama: SAKSHYA_LOCAL_URL=http://127.0.0.1:11434/v1). It is used when
+# SAKSHYA_LOCAL_LLM=on, needs no key, and nothing leaves the machine while it answers. A laptop CPU
+# reads the passages slowly, hence the long timeout; a server that is not running fails at once.
+LOCAL = Preset("local", "this computer", os.environ.get("SAKSHYA_LOCAL_URL", "http://127.0.0.1:8081/v1"), "",
+               "SAKSHYA_LOCAL_MODEL", "gemma-3-4b-it",
+               timeout_s=float(os.environ.get("SAKSHYA_LOCAL_TIMEOUT", "240")))
+
+
+def local_on() -> bool:
+    return os.environ.get("SAKSHYA_LOCAL_LLM", "off").strip().lower() in {"1", "on", "true", "yes"}
 
 
 PRESETS = {p.name: p for p in [
@@ -63,6 +77,7 @@ PRESETS = {p.name: p for p in [
            "SAKSHYA_NVIDIA_MODEL", "openai/gpt-oss-20b"),  # NIM does not serve gpt-oss-120b (2026-10-04)
 ]}
 DEFAULT_ORDER = "groq,openrouter,nvidia"
+ALL_PRESETS = {**PRESETS, "local": LOCAL}
 
 SETUP_HINT = ("Answers need an API key for Groq, OpenRouter or NVIDIA NIM. Add GROQ_API_KEY, "
               "OPENROUTER_API_KEY and/or NVIDIA_API_KEY to backend/.env (see backend/.env.example) and "
@@ -100,8 +115,8 @@ def build_messages(request: AnswerRequest) -> tuple[list[dict], dict[int, int]]:
         messages.append(user_turn(turn.question, turn.passages))
         messages.append({"role": "assistant", "content": turn.answer})
     last = user_turn(request.question, request.passages)
-    if request.answer_language:
-        last["content"] += "\n\n" + request.answer_language
+    if request.closing():
+        last["content"] += "\n\n" + request.closing()
     messages.append(last)
     return messages, numbers
 
@@ -185,15 +200,17 @@ class OpenAICompatProvider:
         self._client: openai.AsyncOpenAI | None = None
 
     def configured(self) -> bool:
-        return bool(os.environ.get(self.preset.key_env))
+        return local_on() if self.preset is LOCAL else bool(os.environ.get(self.preset.key_env))
 
     def status(self) -> dict:
-        return {"provider": self.preset.label, "configured": self.configured(), "model": self.model}
+        return {"provider": self.preset.label, "configured": self.configured(), "model": self.model,
+                "local": self.preset is LOCAL}
 
     def client(self) -> openai.AsyncOpenAI:
         if self._client is None:
-            self._client = openai.AsyncOpenAI(api_key=os.environ.get(self.preset.key_env), base_url=self.preset.base_url,
-                                              timeout=TIMEOUT_S, max_retries=RETRIES,
+            self._client = openai.AsyncOpenAI(api_key=os.environ.get(self.preset.key_env) if self.preset.key_env else "local",
+                                              base_url=self.preset.base_url,
+                                              timeout=self.preset.timeout_s or TIMEOUT_S, max_retries=RETRIES,
                                               default_headers=dict(self.preset.headers) or None)
         return self._client
 
@@ -215,12 +232,28 @@ class OpenAICompatProvider:
             if exc.status_code >= 500:
                 return ProviderError("busy", f"{who} is unavailable right now ({exc.status_code}).")
             return ProviderError("api_error", f"{who} returned an error ({exc.status_code}).")
+        if isinstance(exc, openai.APIConnectionError) and self.preset is LOCAL:
+            return ProviderError("connection", "The answer model on this computer is not running. Start it with "
+                                               "`python -m app.llm serve` (start.bat does this).")
         if isinstance(exc, openai.APIConnectionError):
             return ProviderError("connection", f"Could not reach {self.preset.label}. Check the internet connection.")
         return ProviderError("api_error", f"{who} failed: {type(exc).__name__}")
 
     async def rewrite(self, sentences: list[str], instruction: str) -> tuple[list[str], str] | None:
         return await _rewrite(self, sentences, instruction) if self.configured() else None
+
+    async def complete(self, system: str, user: str, max_tokens: int = 1000) -> tuple[str, str] | None:
+        if not self.configured():
+            return None
+        try:
+            r = await self.client().chat.completions.create(
+                model=self.model, max_tokens=max_tokens, temperature=0.0,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+        except openai.OpenAIError as exc:
+            log.warning("%s completion failed: %s", self.preset.label, type(exc).__name__)
+            return None
+        text = strip_reasoning(r.choices[0].message.content or "") if r.choices else ""
+        return (text, f"{r.model or self.model} via {self.preset.label}") if text else None
 
     async def _create(self, messages: list[dict], with_usage: bool):
         kwargs = dict(model=self.model, messages=messages, stream=True, max_tokens=MAX_TOKENS,
@@ -305,12 +338,13 @@ class ChainProvider:
     name = "chain"
 
     def __init__(self, order: str | None = None) -> None:
-        names = [n.strip() for n in (order or os.environ.get("SAKSHYA_LLM_ORDER", DEFAULT_ORDER)).split(",")
+        default = os.environ.get("SAKSHYA_LLM_ORDER") or ("local," if local_on() else "") + DEFAULT_ORDER
+        names = [n.strip() for n in (order or default).split(",")
                  if n.strip()]
-        unknown = [n for n in names if n not in PRESETS]
+        unknown = [n for n in names if n not in ALL_PRESETS]
         if unknown:
             raise ValueError(f"Unknown provider(s) in SAKSHYA_LLM_ORDER: {', '.join(unknown)}")
-        self.providers = [OpenAICompatProvider(PRESETS[n]) for n in names]
+        self.providers = [OpenAICompatProvider(ALL_PRESETS[n]) for n in names]
 
     def configured(self) -> list[OpenAICompatProvider]:
         return [p for p in self.providers if p.configured()]
@@ -319,12 +353,19 @@ class ChainProvider:
         ready = self.configured()
         first = ready[0] if ready else (self.providers[0] if self.providers else None)
         return {"provider": first.preset.label if first else None, "configured": bool(ready),
-                "model": first.model if first else None,
+                "model": first.model if first else None, "local": bool(first and first.preset is LOCAL),
                 "chain": [p.status() for p in self.providers]}
 
     async def rewrite(self, sentences: list[str], instruction: str) -> tuple[list[str], str] | None:
         for provider in self.configured():
             out = await provider.rewrite(sentences, instruction)
+            if out:
+                return out
+        return None
+
+    async def complete(self, system: str, user: str, max_tokens: int = 1000) -> tuple[str, str] | None:
+        for provider in self.configured():
+            out = await provider.complete(system, user, max_tokens)
             if out:
                 return out
         return None

@@ -585,3 +585,66 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---------- loose questions: starters, "Read as", all documents ---------- */
+
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.suggest__label {
+  flex-basis: 100%;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+
+.suggest__item {
+  padding: 7px 14px;
+  font: inherit;
+  font-family: var(--doc);
+  font-size: 0.92rem;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--ink-3);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.suggest__item:hover,
+.suggest__item:focus-visible {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.conversation__empty .suggest {
+  justify-content: center;
+  margin-top: 26px;
+}
+
+.thread__more {
+  padding: 0 0 12px;
+}
+
+.read-as {
+  margin: 0 0 8px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.docrow--all {
+  border: 1px solid var(--line);
+}
+
+.cite-chip__file {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

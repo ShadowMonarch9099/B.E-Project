@@ -8,6 +8,7 @@ from ..ingest.normalize import normalize
 from ..ml.embedder import get_embedder
 from ..retrieval.chunks import load_chunks
 from ..retrieval.hybrid import ROUTES, retrieve
+from ..retrieval.suggest import suggest
 from .documents import require_db
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -27,6 +28,12 @@ def search(q: str = Query(..., min_length=1, max_length=1000), doc_id: list[str]
     return {"query": q, "normalized": norm,
             "hits": {name: [{"score": round(score, 4), **info[cid].as_dict()} for cid, score in lst if cid in info]
                      for name, lst in hits.items()}}
+
+
+@router.get("/suggestions", dependencies=[Depends(require_db)])
+def suggestions(doc_id: str | None = Query(None), limit: int = Query(5, ge=1, le=10)) -> dict:
+    """Questions to start from, found in the document's text (no model). No doc_id: all documents."""
+    return {"suggestions": suggest([doc_id] if doc_id else None, limit)}
 
 
 @router.get("/route", dependencies=[Depends(require_db)])

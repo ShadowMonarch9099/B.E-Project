@@ -17,6 +17,8 @@ class FakeProvider:
         self.script: list = []
         self.requests: list[AnswerRequest] = []
         self.rewrites: list = []  # each: the list[str] to return, or None
+        self.completions: list[str] = []  # replies to complete(), in turn
+        self.prompts: list[str] = []  # what complete() was asked
 
     def status(self) -> dict:
         return {"provider": "fake (tests)", "configured": True, "model": "fake", "effort": None}
@@ -26,6 +28,10 @@ class FakeProvider:
             return None
         out = self.rewrites.pop(0)
         return (out, "fake") if out else None
+
+    async def complete(self, system: str, user: str, max_tokens: int = 1000) -> tuple[str, str] | None:
+        self.prompts.append(user)
+        return (self.completions.pop(0), "fake") if self.completions else None
 
     async def stream(self, request: AnswerRequest) -> AsyncIterator[AnswerEvent]:
         self.requests.append(request)

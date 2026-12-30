@@ -59,6 +59,11 @@ GATE_TAU = float(os.environ.get("SAKSHYA_GATE_TAU", "0.15"))
 # the model can say it does not cover the question; the citation check still applies.
 SMALL_DOC_CHUNKS = int(os.environ.get("SAKSHYA_SMALL_DOC_CHUNKS", str(TOP_N)))
 NEAREST_PAGES = 3
+# The cross-encoder is the slow stage (0.4 s a passage on the team laptop). A loose question whose
+# probes all score low is about to be searched again in other words, so this many candidates are
+# enough; the second search reranks the same number, with the first EXPANSION_VIEWS wordings.
+LOOSE_RERANK = 12
+EXPANSION_VIEWS = 2
 
 
 @dataclass
@@ -99,6 +104,7 @@ class Retrieval:
     latency_ms: dict[str, float]
     analysis: QueryAnalysis | None = None
     decision: "Decision | None" = None
+    guidance: str | None = None  # how the answer model should read the passages (overview route)
 
     def nearest_pages(self, n: int = NEAREST_PAGES) -> list[dict]:
         """The best distinct pages, for an abstention."""
@@ -219,7 +225,7 @@ def first_stage(analysis: QueryAnalysis, doc_ids: list[str] | None, route: str =
 
 
 def rerank(question_views: list[str], candidates: list[Candidate], chunks: dict[int, ChunkInfo],
-           reorder: bool = True) -> None:
+           reorder: bool = True, expansions: list[str] | None = None) -> None:
     """Score every candidate with the cross-encoder; keep the best score over the views.
     reorder=False keeps the fused order (the no-reranker baselines and ablation)."""
     if not candidates:
@@ -228,6 +234,9 @@ def rerank(question_views: list[str], candidates: list[Candidate], chunks: dict[
     best = [0.0] * len(candidates)
     for view in question_views:
         for i, score in enumerate(get_reranker().score(view, passages)):
+            best[i] = max(best[i], score)
+    for text in (expansions or [])[:EXPANSION_VIEWS]:
+        for i, score in enumerate(get_reranker().score(text, passages)):
             best[i] = max(best[i], score)
     for c, score in zip(candidates, best):
         c.rerank = score
@@ -286,11 +295,15 @@ def retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hybr
 def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hybrid", k: int = TOP_K,
               n: int = TOP_N, tau: float = GATE_TAU, weights: dict[str, float] | None = None,
               analysis: QueryAnalysis | None = None, options: AnalysisOptions | None = None,
-              probe: bool = True, ocr_aware: bool | None = None, use_reranker: bool = True) -> Retrieval:
+              probe: bool = True, ocr_aware: bool | None = None, use_reranker: bool = True,
+              broad: bool = False, loose: bool = False) -> Retrieval:
     """Retrieve for one question. route=None lets the router choose; probe=False skips the
     per-route probe (cheaper; used by evaluations of a fixed route). use_reranker=False keeps
     the fused order and scores only the top n with the cross-encoder, for the gate (the
-    no-reranker baselines and ablation, plan sections 9.2 and 9.3)."""
+    no-reranker baselines and ablation, plan sections 9.2 and 9.3). broad=True (a short or general
+    question, app/retrieval/intent.py): the reranker scores such questions near zero even against the
+    right passage, so a low score does not stop them; the answer model decides, and the citation
+    check still applies. loose=True: rerank fewer candidates when the probes score low (LOOSE_RERANK)."""
     if route is not None and route not in ROUTES:
         raise ValueError(f"unknown route {route}")
     weights = weights or WEIGHTS
@@ -335,9 +348,11 @@ def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hyb
     chunks = load_chunks([c.chunk_id for c in candidates])
     candidates = [c for c in candidates if c.chunk_id in chunks]
 
+    if loose and (analysis.expansions or (decision and max(p["best"] for p in decision.probes.values()) < tau)):
+        candidates = candidates[:max(LOOSE_RERANK, n)]
     t = time.perf_counter()
     if use_reranker:
-        rerank(rerank_views, candidates, chunks)
+        rerank(rerank_views, candidates, chunks, expansions=analysis.expansions)
     else:
         rerank(rerank_views, candidates[:n], chunks, reorder=False)
     timings["rerank"] = (time.perf_counter() - t) * 1000
@@ -346,6 +361,9 @@ def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hyb
     if not gate.passed and top and doc_ids and _chunk_count(doc_ids) <= min(n, SMALL_DOC_CHUNKS):
         gate = GateDecision(True, gate.score, tau, f"the whole document ({len(top)} passages) goes to the answer "
                                                    "model, which says if it does not cover the question")
+    if not gate.passed and top and broad:
+        gate = GateDecision(True, gate.score, tau, "a broad question: the answer model reads the closest passages "
+                                                   "and says if they do not cover it")
     timings["retrieval_total"] = (time.perf_counter() - t0) * 1000
     r = Retrieval(question, analysis.normalized, route, lists, candidates, top, gate, chunks,
                   {key: round(v, 1) for key, v in timings.items()}, analysis)

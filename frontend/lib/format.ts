@@ -51,6 +51,7 @@ export const KIND_LABEL: Record<string, string> = {
 export const CHECK_REASON_LABEL: Record<string, string> = {
   low_confidence: "OCR confidence is low: check the original page",
   no_text: "The page has marks but no readable text; the scan may be too faint",
+  timed_out: "Reading this page took too long, so it was skipped; try indexing the document again",
   ocr_unavailable: "OCR was not available when this page was read",
 };
 

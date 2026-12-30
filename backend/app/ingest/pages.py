@@ -31,7 +31,7 @@ class ExtractedPage:
     paragraphs: list[list[list[dict]]] = field(default_factory=list)
     ocr_conf: float | None = None  # 0-1
     ocr_reason: str | None = None  # no_text_layer / legacy_font / broken_text / text_mismatch
-    check_reason: str | None = None  # low_confidence / no_text / ocr_unavailable
+    check_reason: str | None = None  # low_confidence / no_text / ocr_unavailable / timed_out
 
     def build(self) -> tuple[str, list]:
         return build_text(self.paragraphs)
@@ -164,7 +164,12 @@ def native_page(page, page_no: int, source: str = "native") -> ExtractedPage:
 
 
 def _ocr_page(image: Image.Image, page_no: int, width: float, height: float, reason: str) -> ExtractedPage:
-    result = ocr_image(image, page_no)
+    try:
+        result = ocr_image(image, page_no)
+    except RuntimeError as exc:  # pytesseract's timeout: one hard page must not fail the document
+        if "timeout" not in str(exc).lower():
+            raise
+        return ExtractedPage(page_no, "ocr", width, height, ocr_reason=reason, check_reason="timed_out")
     sx = width / result.width
     sy = height / result.height
     paragraphs: list[list[list[dict]]] = []

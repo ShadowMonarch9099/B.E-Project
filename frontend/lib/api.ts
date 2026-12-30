@@ -87,16 +87,17 @@ export function uploadDocument(file: File, onProgress: (fraction: number) => voi
 
 // ---------- conversations ----------
 
-export async function latestConversation(docId: string): Promise<Conversation | null> {
+// docId null: the conversation that searches every document.
+export async function latestConversation(docId: string | null): Promise<Conversation | null> {
   const list = await getJson<{ conversations: Conversation[] }>(
-    `/api/conversations?doc_id=${encodeURIComponent(docId)}`,
+    docId === null ? "/api/conversations?all_documents=true" : `/api/conversations?doc_id=${encodeURIComponent(docId)}`,
     "conversations",
   );
   if (list.conversations.length === 0) return null;
   return getJson<Conversation>(`/api/conversations/${list.conversations[0].id}`, "the conversation");
 }
 
-export async function createConversation(docId: string): Promise<Conversation> {
+export async function createConversation(docId: string | null): Promise<Conversation> {
   let res: Response;
   try {
     res = await fetch("/api/conversations", {
@@ -109,6 +110,12 @@ export async function createConversation(docId: string): Promise<Conversation> {
   }
   if (!res.ok) throw await readError(res, "Could not start a conversation");
   return res.json();
+}
+
+/** Questions to start from, found in the text of the document (or of all of them). */
+export async function getSuggestions(docId: string | null): Promise<string[]> {
+  const query = docId === null ? "" : `?doc_id=${encodeURIComponent(docId)}`;
+  return (await getJson<{ suggestions: string[] }>(`/api/search/suggestions${query}`, "suggestions")).suggestions;
 }
 
 export interface AskHandlers {

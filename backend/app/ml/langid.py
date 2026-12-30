@@ -47,6 +47,13 @@ MARATHI_WORDS = set("""ahe aahe aahet ahet kiti ani aani sathi saathi kay kasa k
 konte kontya kon madhe madhye mdhe la chi cha che chya tar var pan nahi naahi hote hota hoti kara karave karavi
 karayla karaycha lagtat lagte milte miltat milel dyave mhanje pahije asel aste astat karta kartat zala zali jhala
 keli kele amhi tumhi aapan yanchi yancha tyanchi tyancha hyachi hyacha""".split())
+# Short English questions without a function word ("jain waiting list", "lok adalat date") get odd labels
+# from IndicLID and used to be answered in Hinglish. In English the last word names what is asked for.
+ENGLISH_NOUNS = set("""address age amount amounts application balance benefits bill bills cost costs criteria date dates
+deadline details documents duration eligibility fee fees form forms helpline hours limit limits list location marks
+meeting members number numbers office officer officers paper papers penalty phone posts price prices punishment rate
+rates records requirements rules salary schedule seats signs stuff time timetable timing timings vacancies venue
+waiting monthly yearly""".split())
 _LATIN_WORD = re.compile(r"[A-Za-z]+")
 
 
@@ -146,6 +153,8 @@ class IndicLID:
             lang = IN_SCOPE[label]
         elif hi_hits or mr_hits:
             lang = "mr" if mr_hits + restricted["mr"] > hi_hits + restricted["hi"] else "hi"
+        elif words and len(words) <= 6 and words[-1] in ENGLISH_NOUNS:
+            lang = "en"
         else:
             lang = max(restricted, key=restricted.get) if total > 0 else "en"
         # "ke liye ... hai": English words, Hindi grammar. Only when such words are a real share of

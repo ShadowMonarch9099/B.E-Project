@@ -3,10 +3,11 @@
 - "auto" (default): the OpenAI-compatible chain (Groq, OpenRouter, NVIDIA NIM, in the order
   SAKSHYA_LLM_ORDER) when any of their keys is set; otherwise Claude if ANTHROPIC_API_KEY is set;
   otherwise the chain, which explains how to add a key.
-- "chain", or one of "groq" / "openrouter" / "nvidia" alone;
+- "chain", or one of "local" / "groq" / "openrouter" / "nvidia" alone ("local": nothing leaves the
+  machine; also set SAKSHYA_LOCAL_LLM=on);
 - "anthropic": the Claude API with its citations feature;
 - "fake": the scripted provider used by the tests.
-A local model (plan section 7.3) can be registered here as another provider.
+With SAKSHYA_LOCAL_LLM=on the chain starts with the model on this computer (plan section 7.3).
 """
 
 import os
@@ -20,9 +21,9 @@ def get_provider() -> AnswerProvider:
     name = os.environ.get("SAKSHYA_LLM_PROVIDER", "auto")
     if name == "auto":
         from .anthropic_provider import key_configured
-        from .openai_compat import PRESETS
+        from .openai_compat import PRESETS, local_on
 
-        if not any(os.environ.get(p.key_env) for p in PRESETS.values()) and key_configured():
+        if not local_on() and not any(os.environ.get(p.key_env) for p in PRESETS.values()) and key_configured():
             name = "anthropic"
         else:
             name = "chain"
@@ -34,7 +35,7 @@ def get_provider() -> AnswerProvider:
         from .openai_compat import ChainProvider
 
         return ChainProvider()
-    if name in ("groq", "openrouter", "nvidia"):
+    if name in ("local", "groq", "openrouter", "nvidia"):
         from .openai_compat import ChainProvider
 
         return ChainProvider(name)

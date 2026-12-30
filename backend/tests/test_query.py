@@ -165,3 +165,15 @@ def test_transliteration_keeps_english_words_and_spells_function_words():
         xlit.transliterate_word = original
     assert out == "घर पे delivery के लिए ATKT 3 दिनो?"
     assert calls == ["ghar", "dino"]  # function words, English words and acronyms never reach IndicXlit
+
+
+@pytest.mark.skipif(not _langid_present(), reason="IndicLID models not present")
+@pytest.mark.parametrize("text,lang", [
+    ("jain waiting list", "en"), ("lok adalat date", "en"), ("thali rate", "en"), ("breakfast timings", "en"),
+    ("exam kab hai", "hi"), ("khana kitne ka hai", "hi"), ("arj karnyachi mudat", "mr"), ("bhojan yojana niyam", "hi"),
+])
+def test_short_latin_questions_keep_their_language(text, lang):
+    from app.ml.langid import get_langid
+
+    r = get_langid().identify(text)
+    assert (r.lang, r.romanized) == (lang, lang != "en")

@@ -3,11 +3,15 @@
 import { LANG_NAME, percent } from "@/lib/format";
 import type { Routing } from "@/lib/types";
 
-const ROUTE_NAME: Record<string, string> = { direct: "Direct", translate: "Translate", hybrid: "Hybrid" };
+const ROUTE_NAME: Record<string, string> = { direct: "Direct", translate: "Translate", hybrid: "Hybrid", overview: "Overview" };
 const VIEW_NAME: Record<string, string> = {
   as_typed: "As typed",
   devanagari: "Devanagari (IndicXlit)",
   english: "English (translation)",
+  rewrite_1: "Also searched",
+  rewrite_2: "Also searched",
+  rewrite_3: "Also searched",
+  rewrite_4: "Also searched",
 };
 const QTYPE: Record<string, string> = {
   numeric: "a number or amount",
@@ -98,10 +102,10 @@ export default function WhyRoute({ routing }: { routing: Routing }) {
           ))}
         </ol>
       </div>
-      <p className="why__note">
+      {best > 0 && <p className="why__note">
         Scores: the reranker&apos;s best score among each route&apos;s top three passages. The router is a set of
         rules over cheap features; its decisions are logged to train a learned router later.
-      </p>
+      </p>}
     </details>
   );
 }

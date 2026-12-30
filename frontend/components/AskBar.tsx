@@ -13,11 +13,13 @@ export default function AskBar({
   busy,
   disabled,
   llm,
+  placeholder,
 }: {
   onAsk: (question: string) => Promise<boolean>;
   busy: boolean;
   disabled?: boolean;
   llm?: LlmStatus;
+  placeholder?: string;
 }) {
   const { on: details } = useDetails();
   const [question, setQuestion] = useState("");
@@ -58,7 +60,7 @@ export default function AskBar({
             maxLength={MAX_CHARS}
             value={question}
             disabled={disabled}
-            placeholder="Ask in English, हिंदी, मराठी or romanized…"
+            placeholder={placeholder ?? "Ask in your own words: English, हिंदी, मराठी, Hinglish…"}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
@@ -81,7 +83,9 @@ export default function AskBar({
         ) : details ? (
           answerNotice(llm)
         ) : (
-          `Every answer cites its page. The passages used are sent to ${llm?.provider ?? "the answer model"} to write it.`
+          llm?.local
+          ? `Every answer cites its page. ${answerNotice(llm)}`
+          : `Every answer cites its page. The question and the passages used are sent to ${llm?.provider ?? "the answer model"} to write it.`
         )}
       </p>
     </div>
@@ -92,6 +96,10 @@ export default function AskBar({
 function answerNotice(llm?: LlmStatus): string {
   if (!llm?.provider) return "Answers are written by the answer model; the passages used for each answer are sent to it.";
   const ready = (llm.chain ?? []).filter((p) => p.configured && p.provider !== llm.provider).map((p) => p.provider);
+  if (llm.local)
+    return `Answers are written by ${llm.model ?? "a local model"} on this computer${
+      ready.length ? `. If it is not running, ${ready.join(", then ")} is used and the passages are sent there` : "; nothing is sent out"
+    }.`;
   const backup = ready.length ? `, with ${ready.join(" and ")} as fallback` : "";
-  return `Answers are written by ${llm.model ?? "the answer model"} on ${llm.provider}${backup}; the passages used for each answer are sent to it.`;
+  return `Answers are written by ${llm.model ?? "the answer model"} on ${llm.provider}${backup}; your question, and the passages and opening lines used to answer it, are sent to it.`;
 }

@@ -1,7 +1,7 @@
 """One question, end to end (plan sections 6.4-6.7): retrieve -> evidence gate -> answer.
 
 Yields (event, data) pairs that the API sends to the browser as Server-Sent Events:
-  status     {"stage": "retrieving" | "answering"}
+  status     {"stage": "retrieving" | "understanding" | "rephrasing" | "answering"}
   retrieval  route, top pages and the gate decision
   delta      {"text": ...} streamed answer text
   answer     the stored assistant message (an answer, an abstention, or an error)
@@ -15,6 +15,7 @@ route, scores, gate decision, model usage and per-stage latency.
 import logging
 import time
 from collections.abc import AsyncIterator
+from dataclasses import replace
 
 from anyio import to_thread
 from sqlalchemy import select
@@ -26,7 +27,9 @@ from ..llm.base import AnswerRequest, AnswerResult, Passage, ProviderError, Turn
 from ..retrieval.chunks import ChunkInfo, load_chunks
 from .fidelity import apply_rewrite, check_and_repair, language_instruction
 from .verify import Verification, verify
-from ..retrieval.hybrid import GATE_TAU, TOP_K, TOP_N, WEIGHTS, Retrieval, retrieve
+from ..retrieval.hybrid import GATE_TAU, TOP_K, TOP_N, WEIGHTS, Retrieval
+from ..retrieval.suggest import suggest
+from .find import Found, find
 
 log = logging.getLogger("sakshya.answer")
 
@@ -71,7 +74,8 @@ def query_features(question: str, analysis=None) -> dict:
     return out
 
 
-def _load(conversation_id: str) -> tuple[list[str] | None, list[Turn]]:
+def _load(conversation_id: str) -> tuple[list[str] | None, list[Turn], list[str]]:
+    """The documents searched, the answered turns, and every question asked so far."""
     with session_scope() as s:
         conv = s.get(Conversation, conversation_id)
         if conv is None:
@@ -89,7 +93,8 @@ def _load(conversation_id: str) -> tuple[list[str] | None, list[Turn]]:
                 turns.append(Turn(pending_user.content,
                                   [Passage.from_dict(p) for p in pending_user.payload["passages"]], m.content))
             pending_user = None
-        return ([conv.doc_id] if conv.doc_id else None), turns[-MAX_HISTORY_TURNS:]
+        earlier = [m.content for m in msgs if m.role == "user"]
+        return ([conv.doc_id] if conv.doc_id else None), turns[-MAX_HISTORY_TURNS:], earlier
 
 
 def _add_message(conversation_id: str, role: str, content: str, status: str, payload: dict,
@@ -169,18 +174,46 @@ def _retrieval_view(r: Retrieval) -> dict:
                     for c in r.top]}
 
 
+CITE_AGAIN = ("A previous reply was discarded because no sentence ended with a passage number. End every sentence "
+              "with the number of the passage it relies on, like [2]. If the passages do not answer, say only that.")
+
+
+def forgot_citations(v, intent: str) -> bool:
+    """Several sentences and not one marker: a formatting slip more often than a refusal, which is one line."""
+    return (v.abstain and bool(v.removed) and all(x.reason == "no_citation" for x in v.removed)
+            and (intent == "overview" or len(v.removed) > 1))
+
+
+async def _ask_again(provider, request: AnswerRequest) -> AnswerResult | None:
+    try:
+        async for event in provider.stream(request):
+            if event.kind == "result" and event.result and event.result.status != "refused":
+                return event.result
+    except ProviderError as exc:
+        log.warning("Asking again failed: %s", exc.code)
+    return None
+
+
 async def ask(conversation_id: str, question: str, route: str | None = None) -> AsyncIterator[tuple[str, dict]]:
     t0 = time.perf_counter()
-    doc_ids, history = await to_thread.run_sync(_load, conversation_id)
+    doc_ids, history, earlier = await to_thread.run_sync(_load, conversation_id)
     user = await to_thread.run_sync(_add_message, conversation_id, "user", question, "complete", {})
     yield "status", {"stage": "retrieving", "user_message": user}
 
-    r = await to_thread.run_sync(lambda: retrieve(question, doc_ids, route=route))
-    yield "retrieval", _retrieval_view(r)
     provider = get_provider()
+    found: Found | None = None
+    async for kind, value in find(question, doc_ids, earlier, provider, route):
+        if kind == "stage":
+            yield "status", {"stage": value}
+        else:
+            found = value
+    assert found is not None
+    r, understanding = found.retrieval, found.as_dict()
+    yield "retrieval", {**_retrieval_view(r), "understanding": understanding}
     base_log = dict(conversation_id=conversation_id, doc_ids=doc_ids or [], question=question,
                     views=r.analysis.as_log() if r.analysis else {"as_typed": question},
-                    features={**query_features(question, r.analysis), **(r.decision.features if r.decision else {})},
+                    features={**query_features(question, r.analysis), **(r.decision.features if r.decision else {}),
+                              "intent": found.intent.kind, "understanding": understanding},
                     route=r.route,
                     route_reason=(f"[{r.decision.rule}] {r.decision.reason}" if r.decision else None),
                     route_scores=r.decision.probes if r.decision else {},
@@ -190,7 +223,8 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
 
     if not r.gate.passed:
         payload = {"kind": "abstain", "reason": r.gate.reason, "gate": r.gate.as_dict(),
-                   "nearest": r.nearest_pages(), "route": r.route, "routing": routing_view(r)}
+                   "nearest": r.nearest_pages(), "route": r.route, "routing": routing_view(r),
+                   "understanding": understanding, "suggestions": await to_thread.run_sync(suggest, doc_ids, 3)}
         latency = {**r.latency_ms, "total": round((time.perf_counter() - t0) * 1000, 1)}
         log_id = await to_thread.run_sync(lambda: _write_log(**base_log, abstained=True, llm_called=False,
                                                              latency_ms=latency))
@@ -203,7 +237,8 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
     passages = [passage_for(r.chunks[c.chunk_id]) for c in r.top]
     await to_thread.run_sync(_set_payload, user["id"], {"passages": [p.as_dict() for p in passages]})
     yield "status", {"stage": "answering"}
-    request = AnswerRequest(question, passages, history, answer_language=language_instruction(r.analysis))
+    request = AnswerRequest(question, passages, history, answer_language=language_instruction(r.analysis),
+                            guidance=found.guidance)
     t_llm = time.perf_counter()
     first_token = None
     result: AnswerResult | None = None
@@ -245,13 +280,25 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
         texts = {p.chunk_id: p.text for t in history for p in t.passages}
         texts.update({p.chunk_id: p.text for p in passages})
         v = await to_thread.run_sync(lambda: verify(result.segments, texts))
+        if forgot_citations(v, found.intent.kind):
+            # An answer without one marker used to be shown as "the documents do not answer this".
+            again = await _ask_again(provider, replace(request, guidance="\n".join(
+                x for x in (request.guidance, CITE_AGAIN) if x)))
+            if again is not None:
+                second = await to_thread.run_sync(lambda: verify(again.segments, texts))
+                llm_log["asked_again"] = {"reason": "no_citations", "served_by": again.model, "usage": again.usage}
+                if not second.abstain:
+                    result, v = again, second
         verification_log = v.as_log()
         latency_verify = (time.perf_counter() - t_v) * 1000
         if v.abstain:
-            payload = {"kind": "abstain", "reason": v.reason, "unsupported": True, "gate": r.gate.as_dict(),
+            # Nothing cited and no wrong figure: the model itself said the passages do not answer.
+            declined = all(x.reason == "no_citation" for x in v.removed)
+            payload = {"kind": "abstain", "reason": v.reason, "unsupported": not declined,
+                       "suggestions": await to_thread.run_sync(suggest, doc_ids, 3), "gate": r.gate.as_dict(),
                        "nearest": r.nearest_pages(), "route": r.route, "routing": routing_view(r),
                        "removed": [{"text": x.text, "reason": x.reason} for x in v.removed]}
-            content, status = UNSUPPORTED_TEXT, "abstained"
+            content, status = (ABSTAIN_TEXT if declined else UNSUPPORTED_TEXT), "abstained"
             fid = None
         else:
             t_f = time.perf_counter()
@@ -272,6 +319,7 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
             latency_fidelity = (time.perf_counter() - t_f) * 1000
     latency = {**r.latency_ms, "llm_first_token": round(first_token or 0, 1), "llm_total": llm_ms,
                "total": round((time.perf_counter() - t0) * 1000, 1)}
+    payload["understanding"] = understanding
     if verification_log:
         latency["verify"] = round(latency_verify, 1)
     if fidelity_log:

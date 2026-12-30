@@ -46,6 +46,12 @@ class AnswerRequest:
     # e.g. "Answer in English." Stated with every question: gpt-oss answered an English question
     # about Marathi passages in Marathi when the language rule was only in the system prompt.
     answer_language: str | None = None
+    # How to read this question (e.g. an overview, or a follow-up written out in full).
+    guidance: str | None = None
+
+    def closing(self) -> str:
+        """What follows the question in the request: guidance, then the answer language."""
+        return "\n\n".join(x for x in (self.guidance, self.answer_language) if x)
 
 
 @dataclass
@@ -106,3 +112,7 @@ class AnswerProvider(Protocol):
     async def rewrite(self, sentences: list[str], instruction: str) -> tuple[list[str], str] | None:
         """The sentences rewritten as instructed (e.g. into English), one for one, and the model
         that did it; None if this provider cannot. Used to repair an answer in the wrong language."""
+
+    async def complete(self, system: str, user: str, max_tokens: int = 1000) -> tuple[str, str] | None:
+        """A short plain reply and the model that wrote it; None if no model is available. Used to
+        reword loose questions for search (app/retrieval/rewrite.py)."""

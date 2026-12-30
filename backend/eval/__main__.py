@@ -7,6 +7,7 @@
     .venv/bin/python -m eval known-item --n 100              # sanity check with sentences copied from pages
     .venv/bin/python -m eval cost --split dev                # what an answer run would send and cost
     .venv/bin/python -m eval answers --split dev --yes       # answer-level metrics (calls the answer model)
+    .venv/bin/python -m eval vague --yes                     # loosely worded questions, before and after
     .venv/bin/python -m eval report eval/results/<run>.json  # rewrite a run's Markdown report
 
 Each run writes eval/results/<name>.json (every question, every system), <name>.md (the tables,
@@ -206,6 +207,25 @@ def cmd_answers(args) -> None:
     print(f"wrote {path} and {path.with_suffix('.rating.csv').name} (for human ratings)")
 
 
+def cmd_vague(args) -> None:
+    from . import vague
+
+    _need_db()
+    qs = [q for q in vague.load(args.questions) if not args.kind or q["kind"] in args.kind.split(",")][args.start::args.every][:args.limit or None]
+    meta = _meta(None, "Loosely worded questions: before and after query understanding")
+    path = _out("vague")
+    rows = vague.run(qs, args.yes, args.pause, not args.after_only,
+                     save=lambda rs: path.with_suffix(".partial.json").write_text(
+                         json.dumps(rs, ensure_ascii=False), encoding="utf8"))
+    summary = vague.summarize(rows)
+    path.with_suffix(".partial.json").unlink(missing_ok=True)
+    path.write_text(json.dumps({"meta": meta, "summary": summary, "questions": rows}, ensure_ascii=False, indent=1),
+                    encoding="utf8")
+    path.with_suffix(".md").write_text(vague.markdown(meta, rows, summary), encoding="utf8")
+    print(json.dumps(summary, indent=1))
+    print(f"wrote {path} and {path.with_suffix('.md').name}")
+
+
 def cmd_report(args) -> None:
     path = Path(args.results)
     result = json.loads(path.read_text(encoding="utf8"))
@@ -256,12 +276,21 @@ def main() -> None:
     p.add_argument("--route", choices=["direct", "translate", "hybrid"])
     p.add_argument("--pause", type=float, default=0.0, help="seconds between questions (free-tier rate limits)")
     p.add_argument("--yes", action="store_true", help="really call the answer model")
+    p = sub.add_parser("vague")
+    p.add_argument("--questions", help="a JSONL file instead of eval/pilot/vague.jsonl")
+    p.add_argument("--kind", help="comma-separated: overview,vague,followup,specific,unanswerable")
+    p.add_argument("--limit", type=int)
+    p.add_argument("--pause", type=float, default=0.0, help="seconds between questions (free-tier rate limits)")
+    p.add_argument("--every", type=int, default=1, help="take every n-th question (a shorter run)")
+    p.add_argument("--start", type=int, default=0, help="with --every: which question to start from")
+    p.add_argument("--after-only", action="store_true", help="skip the earlier flow; needed for honest timings")
+    p.add_argument("--yes", action="store_true", help="really call the answer model")
     p = sub.add_parser("report")
     p.add_argument("results")
     p.add_argument("--resamples", type=int, default=1000)
     args = ap.parse_args()
     {"run": cmd_run, "known-item": cmd_known_item, "noise": cmd_noise, "tau": cmd_tau, "cost": cmd_cost,
-     "answers": cmd_answers, "report": cmd_report}[args.cmd](args)
+     "answers": cmd_answers, "vague": cmd_vague, "report": cmd_report}[args.cmd](args)
 
 
 if __name__ == "__main__":

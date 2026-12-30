@@ -13,6 +13,7 @@ import math
 import os
 import re
 import threading
+from collections import OrderedDict
 
 from .loading import load_once
 
@@ -22,6 +23,7 @@ RERANK_MODEL = os.environ.get("SAKSHYA_RERANK_MODEL", "cross-encoder/mmarco-mMin
 HF_FILES = ["*.json", "model.safetensors", "sentencepiece.bpe.model"]
 BATCH = 16
 MAX_LENGTH = 512
+CACHE_SIZE = 5000  # recent (question, passage) scores: a second search re-scores only what is new
 
 
 class CrossEncoderReranker:
@@ -36,9 +38,20 @@ class CrossEncoderReranker:
         self.model = AutoModelForSequenceClassification.from_pretrained(path).eval()
         self._torch = torch
         self._lock = threading.Lock()
+        self._cache: OrderedDict[tuple[str, str], float] = OrderedDict()
 
     def score(self, query: str, passages: list[str]) -> list[float]:
         """Relevance of each passage to the query, as sigmoid(logit) in [0, 1]."""
+        known = {p: self._cache[(query, p)] for p in passages if (query, p) in self._cache}
+        # Similar lengths together: less padding to compute.
+        new = sorted((p for p in dict.fromkeys(passages) if p not in known), key=len)
+        for p, value in zip(new, self._compute(query, new)):
+            known[p] = self._cache[(query, p)] = value
+        while len(self._cache) > CACHE_SIZE:
+            self._cache.popitem(last=False)
+        return [known[p] for p in passages]
+
+    def _compute(self, query: str, passages: list[str]) -> list[float]:
         torch = self._torch
         scores: list[float] = []
         with self._lock, torch.inference_mode():

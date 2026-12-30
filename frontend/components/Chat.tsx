@@ -1,20 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { askQuestion, createConversation, latestConversation } from "@/lib/api";
+import { askQuestion, createConversation, getSuggestions, latestConversation } from "@/lib/api";
 import type { ChatMessage, Conversation, DocSummary, LlmStatus } from "@/lib/types";
 import AskBar from "./AskBar";
-import Thread, { type OpenCitation, type PendingAnswer } from "./Thread";
+import Thread, { Suggestions, type OpenCitation, type PendingAnswer } from "./Thread";
 
-// The conversation about the selected document: its latest thread, then the ask bar.
+// The conversation about the selected document, or about all of them (doc null): its latest
+// thread, then the ask bar. Questions to start from come from the text of the document.
 export default function Chat({
   doc,
+  docCount,
   llm,
+  firstQuestion,
+  onFirstQuestionTaken,
   onOpen,
   onOpenDocument,
+  onAskAll,
 }: {
-  doc: DocSummary;
+  doc: DocSummary | null;
+  docCount: number;
   llm?: LlmStatus;
+  firstQuestion: string | null; // asked as soon as the conversation is open (moved here from one document)
+  onFirstQuestionTaken: () => void;
+  onAskAll: (question: string) => void;
   onOpen: OpenCitation;
   onOpenDocument: () => void;
 }) {
@@ -24,20 +33,27 @@ export default function Chat({
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const docId = doc.id;
+  const docId = doc?.id ?? null;
+  const [starters, setStarters] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let live = true;
     setConv(null);
     setMessages([]);
     setError(null);
+    setLoaded(false);
+    getSuggestions(docId)
+      .then((s) => live && setStarters(s))
+      .catch(() => live && setStarters([])); // starters are a convenience; the ask bar still works
     latestConversation(docId)
       .then((c) => {
         if (!live) return;
         setConv(c);
         setMessages(c?.messages ?? []);
       })
-      .catch((e: Error) => live && setError(e.message));
+      .catch((e: Error) => live && setError(e.message))
+      .finally(() => live && setLoaded(true));
     return () => {
       live = false;
     };
@@ -66,7 +82,8 @@ export default function Chat({
                 setMessages((prev) => [...prev, data.user_message as ChatMessage]);
                 setPending((p) => (p ? { ...p, showQuestion: false } : p));
               }
-              if (data.stage === "answering") setPending((p) => (p ? { ...p, stage: "answering" } : p));
+              const stage = data.stage as PendingAnswer["stage"];
+              setPending((p) => (p ? { ...p, stage } : p));
             } else if (event === "delta") {
               setPending((p) => (p ? { ...p, stage: "answering", text: p.text + String(data.text ?? "") } : p));
             } else if (event === "answer") {
@@ -91,29 +108,40 @@ export default function Chat({
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  useEffect(() => {
+    if (!loaded || !firstQuestion) return;
+    onFirstQuestionTaken();
+    ask(firstQuestion);
+  }, [loaded, firstQuestion, onFirstQuestionTaken, ask]);
+
   const newConversation = () => {
     setConv(null);
     setMessages([]);
     setError(null);
   };
 
-  const pages = doc.anchor === "paragraph" ? "Word document" : doc.page_count ? `${doc.page_count} pages` : "";
+  const asked = new Set(messages.filter((m) => m.role === "user").map((m) => m.content));
+  const more = starters.filter((s) => !asked.has(s)).slice(0, 3);
+  const last = messages[messages.length - 1];
+  const showMore = !pending && !error && last?.role === "assistant" && last.status === "complete";
+
+  const pages = !doc ? `Searching all ${docCount} documents` : doc.anchor === "paragraph" ? "Word document" : doc.page_count ? `${doc.page_count} pages` : "";
   return (
     <section className="conversation" aria-label="Conversation">
       <header className="conversation__head">
         <div className="conversation__title">
           <span className="stamp docrow__stamp" aria-hidden>
-            {doc.stamp}
+            {doc ? doc.stamp : "ALL"}
           </span>
           <div>
-            <h2 className="conversation__name" title={doc.filename}>
-              {doc.filename}
+            <h2 className="conversation__name" title={doc?.filename}>
+              {doc ? doc.filename : "All documents"}
             </h2>
             {pages && <p className="conversation__meta">{pages}</p>}
           </div>
         </div>
         <div className="conversation__actions">
-          {(doc.has_viewer || doc.anchor === "paragraph") && (
+          {doc && (doc.has_viewer || doc.anchor === "paragraph") && (
             <button type="button" className="btn-text" onClick={onOpenDocument}>
               View document
             </button>
@@ -129,21 +157,41 @@ export default function Chat({
       <div className="conversation__scroll" ref={scrollRef}>
         {messages.length === 0 && !pending && !error ? (
           <div className="conversation__empty">
-            <p className="conversation__lead">Ask anything about this document.</p>
+            <p className="conversation__lead">
+              {doc ? "Ask anything about this document." : "Ask across all your documents."}
+            </p>
             <p>
-              Every sentence of the answer links to the page it comes from. If the document does not say,
-              Sakshya tells you so and shows the closest pages.
+              A few words are enough, in any mix of English, हिंदी and मराठी. Every sentence of the answer links to
+              the page it comes from.
             </p>
-            <p className="conversation__try">
-              Specific questions work best: amounts, dates, names, survey or GR numbers, eligibility, who must do what.
-            </p>
+            <Suggestions items={starters} onAsk={ask} label="Start with" />
           </div>
         ) : (
-          <Thread messages={messages} pending={pending} error={error} onOpen={onOpen} onRetry={ask} />
+          <>
+            <Thread
+              messages={messages}
+              pending={pending}
+              error={error}
+              onOpen={onOpen}
+              onRetry={ask}
+              allDocuments={!doc}
+              onAskAll={doc && docCount > 1 ? onAskAll : undefined}
+            />
+            {showMore && (
+              <div className="thread thread__more">
+                <Suggestions items={more} onAsk={ask} label="You could also ask" />
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      <AskBar onAsk={ask} busy={pending !== null} llm={llm} />
+      <AskBar
+        onAsk={ask}
+        busy={pending !== null}
+        llm={llm}
+        placeholder={messages.length > 0 ? "Ask a follow-up, or something new…" : undefined}
+      />
     </section>
   );
 }

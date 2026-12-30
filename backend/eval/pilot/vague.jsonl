@@ -1,0 +1,68 @@
+{"id": "v01", "doc": "mh-gr-04", "kind": "overview", "lang": "en", "question": "what is this document about", "gold_pages": [1, 2, 3, 4, 5, 6, 7, 8], "earlier": [], "answerable": true}
+{"id": "v02", "doc": "mh-gr-07", "kind": "overview", "lang": "rom", "question": "iss document me kya hai", "gold_pages": [1, 2, 3, 4, 5, 6, 7], "earlier": [], "answerable": true}
+{"id": "v03", "doc": "kop-notice-05", "kind": "overview", "lang": "mr", "question": "हे कशाबद्दल आहे?", "gold_pages": [1, 2], "earlier": [], "answerable": true}
+{"id": "v04", "doc": "nhm-asha-en-08", "kind": "overview", "lang": "en", "question": "summarize this", "gold_pages": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36], "earlier": [], "answerable": true}
+{"id": "v05", "doc": "sppu-01", "kind": "overview", "lang": "en", "question": "explain this in simple words", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v06", "doc": "mh-gr-09", "kind": "overview", "lang": "hi", "question": "इस दस्तावेज़ में क्या है", "gold_pages": [1, 2, 3, 4, 5, 6, 7], "earlier": [], "answerable": true}
+{"id": "v07", "doc": "mh-gr-04", "kind": "vague", "lang": "en", "question": "thali price", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v08", "doc": "mh-gr-04", "kind": "vague", "lang": "en", "question": "how much do people pay", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v09", "doc": "mh-gr-04", "kind": "vague", "lang": "rom", "question": "khana kitne ka hai", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v10", "doc": "mh-gr-04", "kind": "vague", "lang": "en", "question": "can i take food home", "gold_pages": [3], "earlier": [], "answerable": true}
+{"id": "v11", "doc": "mh-gr-04", "kind": "vague", "lang": "en", "question": "camera rules", "gold_pages": [3, 4], "earlier": [], "answerable": true}
+{"id": "v12", "doc": "mh-gr-04", "kind": "vague", "lang": "en", "question": "what happens if they give bad food", "gold_pages": [7], "earlier": [], "answerable": true}
+{"id": "v13", "doc": "mh-gr-04", "kind": "vague", "lang": "mr", "question": "बिल कधी द्यायचे", "gold_pages": [4], "earlier": [], "answerable": true}
+{"id": "v14", "doc": "mh-gr-04", "kind": "vague", "lang": "rom", "question": "thali madhe kay kay milta", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v15", "doc": "mh-gr-04", "kind": "vague", "lang": "en", "question": "who gets priority", "gold_pages": [3], "earlier": [], "answerable": true}
+{"id": "v16", "doc": "mh-gr-07", "kind": "vague", "lang": "en", "question": "how many seats", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v17", "doc": "mh-gr-07", "kind": "vague", "lang": "en", "question": "bond paper stuff", "gold_pages": [4], "earlier": [], "answerable": true}
+{"id": "v18", "doc": "mh-gr-07", "kind": "vague", "lang": "en", "question": "what if student goes late", "gold_pages": [5], "earlier": [], "answerable": true}
+{"id": "v19", "doc": "mh-gr-07", "kind": "vague", "lang": "hi", "question": "कितने छात्र चुने गए", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v20", "doc": "mh-gr-07", "kind": "vague", "lang": "en", "question": "scholorship condtions", "gold_pages": [4, 5, 6], "earlier": [], "answerable": true}
+{"id": "v21", "doc": "mh-gr-09", "kind": "vague", "lang": "en", "question": "who got selected", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v22", "doc": "mh-gr-09", "kind": "vague", "lang": "en", "question": "jain waiting list", "gold_pages": [7], "earlier": [], "answerable": true}
+{"id": "v23", "doc": "mh-gr-06", "kind": "vague", "lang": "en", "question": "how many peons", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v24", "doc": "mh-gr-02", "kind": "vague", "lang": "en", "question": "posts moved to finance", "gold_pages": [1, 2], "earlier": [], "answerable": true}
+{"id": "v25", "doc": "mh-gr-01", "kind": "vague", "lang": "en", "question": "who was removed", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v26", "doc": "mh-gr-05", "kind": "vague", "lang": "en", "question": "what was the mistake corrected", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v27", "doc": "kop-notice-05", "kind": "vague", "lang": "en", "question": "lok adalat date", "gold_pages": [2, 1], "earlier": [], "answerable": true}
+{"id": "v28", "doc": "kop-notice-05", "kind": "vague", "lang": "rom", "question": "online apply kaise kare", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v29", "doc": "kop-notice-05", "kind": "vague", "lang": "en", "question": "when does it start and end", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v30", "doc": "kop-notice-04", "kind": "vague", "lang": "en", "question": "which land is taken", "gold_pages": [3, 1, 2], "earlier": [], "answerable": true}
+{"id": "v31", "doc": "kop-notice-04", "kind": "vague", "lang": "en", "question": "what will be built", "gold_pages": [1, 2, 3], "earlier": [], "answerable": true}
+{"id": "v32", "doc": "kop-notice-01", "kind": "vague", "lang": "en", "question": "dowry officers contact", "gold_pages": [2, 3], "earlier": [], "answerable": true}
+{"id": "v33", "doc": "sppu-01", "kind": "vague", "lang": "en", "question": "who to complain to", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v34", "doc": "sppu-01", "kind": "vague", "lang": "en", "question": "comittee members", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v35", "doc": "nhm-asha-en-08", "kind": "vague", "lang": "en", "question": "signs to look for", "gold_pages": [15, 14], "earlier": [], "answerable": true}
+{"id": "v36", "doc": "nhm-asha-en-08", "kind": "vague", "lang": "en", "question": "dowry punishment", "gold_pages": [26], "earlier": [], "answerable": true}
+{"id": "v37", "doc": "nhm-asha-en-08", "kind": "vague", "lang": "en", "question": "staying safe myself", "gold_pages": [22], "earlier": [], "answerable": true}
+{"id": "v38", "doc": "nhm-asha-en-08", "kind": "vague", "lang": "rom", "question": "aurat ghar chhod de to kya saman le jaye", "gold_pages": [20], "earlier": [], "answerable": true}
+{"id": "v39", "doc": "nhm-asha-en-09", "kind": "vague", "lang": "en", "question": "what about families who still refuse", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v40", "doc": "mh-gr-04", "kind": "followup", "lang": "en", "question": "and in villages?", "gold_pages": [2], "earlier": ["What is the price of a Shiv Bhojan thali in urban areas?"], "answerable": true}
+{"id": "v41", "doc": "mh-gr-07", "kind": "followup", "lang": "en", "question": "how many of them were filled?", "gold_pages": [2], "earlier": ["How many seats are available for the postgraduate scholarship?"], "answerable": true}
+{"id": "v42", "doc": "kop-notice-05", "kind": "followup", "lang": "en", "question": "what about the second phase?", "gold_pages": [2], "earlier": ["When is the first revenue Lok Adalat held?"], "answerable": true}
+{"id": "v43", "doc": "nhm-asha-en-08", "kind": "followup", "lang": "en", "question": "what is the fine for that?", "gold_pages": [26], "earlier": ["What does the Dowry Prohibition Act punish?"], "answerable": true}
+{"id": "v44", "doc": "sppu-01", "kind": "followup", "lang": "en", "question": "and if it is not solved there?", "gold_pages": [1], "earlier": ["Where should a written complaint of caste discrimination be submitted?"], "answerable": true}
+{"id": "v45", "doc": "mh-gr-04", "kind": "specific", "lang": "en", "question": "What is the minimum and maximum number of thalis per day for one Shiv Bhojan centre?", "gold_pages": [3], "earlier": [], "answerable": true}
+{"id": "v46", "doc": "mh-gr-04", "kind": "specific", "lang": "mr", "question": "ग्रामीण भागासाठी प्रत्येक शिवभोजन थाळीची किंमत किती निश्चित करण्यात आली आहे?", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v47", "doc": "mh-gr-07", "kind": "specific", "lang": "mr", "question": "बंधपत्र किती रुपयांच्या बाँड पेपरवर सादर करायचे आहे?", "gold_pages": [4], "earlier": [], "answerable": true}
+{"id": "v48", "doc": "mh-gr-07", "kind": "specific", "lang": "en", "question": "How many months of extension can the government grant if a student cannot join the university in time?", "gold_pages": [5], "earlier": [], "answerable": true}
+{"id": "v49", "doc": "mh-gr-02", "kind": "specific", "lang": "mr", "question": "नियोजन विभागातील किती पदे वित्त विभागाकडे वर्ग करण्यात आली आहेत?", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v50", "doc": "kop-notice-05", "kind": "specific", "lang": "en", "question": "On which date will the revenue Lok Adalat of the first phase be held?", "gold_pages": [2], "earlier": [], "answerable": true}
+{"id": "v51", "doc": "kop-notice-04", "kind": "specific", "lang": "en", "question": "On what date must people with an interest in the land appear at the Kolhapur land acquisition office?", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v52", "doc": "nhm-asha-en-08", "kind": "specific", "lang": "en", "question": "What is the maximum fine under the Protection of Women from Domestic Violence Act?", "gold_pages": [25], "earlier": [], "answerable": true}
+{"id": "v53", "doc": "sppu-01", "kind": "specific", "lang": "en", "question": "Who is the chairman of the committee for prevention of caste based discrimination?", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v54", "doc": "mh-gr-01", "kind": "specific", "lang": "mr", "question": "सचिव, महाराष्ट्र लोकसेवा आयोग या पदावर कोणाची प्रतिनियुक्ती करण्यात आली होती?", "gold_pages": [1], "earlier": [], "answerable": true}
+{"id": "v55", "doc": "mh-gr-04", "kind": "unanswerable", "lang": "en", "question": "chicken price", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v56", "doc": "mh-gr-04", "kind": "unanswerable", "lang": "en", "question": "who won the cricket world cup", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v57", "doc": "mh-gr-04", "kind": "unanswerable", "lang": "en", "question": "breakfast timings", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v58", "doc": "mh-gr-07", "kind": "unanswerable", "lang": "en", "question": "hostel fees", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v59", "doc": "mh-gr-07", "kind": "unanswerable", "lang": "en", "question": "phd seats for medical in india", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v60", "doc": "mh-gr-06", "kind": "unanswerable", "lang": "en", "question": "peon salary", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v61", "doc": "mh-gr-01", "kind": "unanswerable", "lang": "en", "question": "who is the new secretary", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v62", "doc": "kop-notice-05", "kind": "unanswerable", "lang": "en", "question": "court fees amount", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v63", "doc": "kop-notice-04", "kind": "unanswerable", "lang": "en", "question": "rate per square metre", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v64", "doc": "sppu-01", "kind": "unanswerable", "lang": "en", "question": "ragging helpline number", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v65", "doc": "sppu-01", "kind": "unanswerable", "lang": "rom", "question": "exam kab hai", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v66", "doc": "nhm-asha-en-08", "kind": "unanswerable", "lang": "en", "question": "ASHA monthly salary", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v67", "doc": "nhm-asha-en-08", "kind": "unanswerable", "lang": "en", "question": "covid vaccine schedule", "gold_pages": [], "earlier": [], "answerable": false}
+{"id": "v68", "doc": "mh-gr-09", "kind": "unanswerable", "lang": "en", "question": "scholarship amount per student", "gold_pages": [], "earlier": [], "answerable": false}

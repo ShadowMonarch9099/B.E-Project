@@ -12,7 +12,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 
-from .legacy_fonts import is_legacy_font, legacy_spans, looks_broken, looks_legacy
+from .legacy_fonts import is_junk_scan, is_legacy_font, legacy_spans, looks_broken, looks_legacy
 
 MAX_PDF_PAGES_CHECKED = 60
 MAX_TEXT_CHARS = 400_000
@@ -91,7 +91,7 @@ def classify_page(page) -> tuple[str, str, set[str]]:
 
     "legacy" means the page has a text layer, but it is Devanagari in a pre-Unicode font.
     "broken" means it is Unicode Devanagari with conjuncts stored as stray characters
-    ("राष्ट्रीय" as "राʊȄीय"). Either way the text cannot be used and the page must be OCR'd.
+    ("राष्ट्रीय" as "राʊȄीय"), or a scan whose hidden text layer is junk from a failed OCR run. Either way the text cannot be used and the page must be OCR'd.
     """
     text = page.get_text()
     if not page_has_text_layer(text):
@@ -100,6 +100,8 @@ def classify_page(page) -> tuple[str, str, set[str]]:
     if (total and legacy_chars / total >= LEGACY_SPAN_SHARE) or looks_legacy(text):
         return "legacy", text, fonts
     if looks_broken(text):
+        return "broken", text, set()
+    if is_junk_scan(page, text):
         return "broken", text, set()
     return "text", text, set()
 

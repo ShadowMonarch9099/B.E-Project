@@ -104,7 +104,7 @@ export interface PageInfo {
   source: "native" | "ocr" | "docx";
   ocr_conf: number | null;
   ocr_reason: "no_text_layer" | "legacy_font" | "broken_text" | "text_mismatch" | null;
-  check_reason: "low_confidence" | "no_text" | "ocr_unavailable" | null;
+  check_reason: "low_confidence" | "no_text" | "ocr_unavailable" | "timed_out" | null;
   word_count: number;
   width?: number | null;
   height?: number | null;
@@ -183,6 +183,17 @@ export interface Routing {
   numbers: string[];
 }
 
+// How the question was read (backend/app/answer/find.py).
+export interface Understanding {
+  kind: "overview" | "followup" | "broad" | "specific";
+  reason: string;
+  focus: string | null;
+  understood: string | null; // the question written out, when that differs from what was typed
+  searched: string[]; // extra wordings that were searched
+  rewrite_model: string | null;
+  first_score: number | null;
+}
+
 export interface AnswerSentence {
   text: string;
   original: string | null; // the model's text before a language/script repair
@@ -203,6 +214,7 @@ export interface Fidelity {
 }
 
 export interface AnswerPayload {
+  understanding?: Understanding;
   routing?: Routing | null;
   kind: "answer";
   sentences?: AnswerSentence[];
@@ -220,6 +232,8 @@ export interface AnswerPayload {
 }
 
 export interface AbstainPayload {
+  understanding?: Understanding;
+  suggestions?: string[];
   routing?: Routing | null;
   kind: "abstain";
   unsupported?: boolean; // the model answered, but its sentences were not supported by citations
@@ -261,6 +275,7 @@ export interface LlmProviderStatus {
   provider: string | null;
   configured: boolean;
   model: string | null;
+  local?: boolean; // runs on this computer: nothing is sent anywhere
 }
 
 export interface LlmStatus extends LlmProviderStatus {

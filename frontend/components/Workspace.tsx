@@ -31,6 +31,8 @@ export default function Workspace() {
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [askAll, setAskAll] = useState(false); // search every document instead of the selected one
+  const [carry, setCarry] = useState<string | null>(null); // a question moved to "All documents"
   const [viewer, setViewer] = useState<ViewerTarget | null>(null);
   const [detailsDoc, setDetailsDoc] = useState<DocSummary | null>(null);
 
@@ -168,6 +170,7 @@ export default function Workspace() {
   const all = docs ?? [];
   const indexed = all.filter((d) => d.status === "indexed");
   const selected = indexed.find((d) => d.id === selectedId) ?? indexed[0] ?? null;
+  const searchAll = askAll && indexed.length > 1;
   const empty = docs !== null && all.length === 0 && uploads.length === 0;
   const dbDown = health ? !health.database.available : false;
 
@@ -251,11 +254,16 @@ export default function Workspace() {
             docs={all}
             loading={docs === null}
             uploads={uploads}
-            selectedId={selected?.id ?? null}
+            selectedId={searchAll ? null : (selected?.id ?? null)}
+            allSelected={searchAll}
+            onSelectAll={() => setAskAll(true)}
             busy={busy}
             maxFileMb={limits.max_file_mb}
             onFiles={handleFiles}
-            onSelect={(d) => setSelectedId(d.id)}
+            onSelect={(d) => {
+              setSelectedId(d.id);
+              setAskAll(false);
+            }}
             onOpen={openDocument}
             onDelete={remove}
             onDetails={setDetailsDoc}
@@ -263,8 +271,20 @@ export default function Workspace() {
             onClearAll={clearAll}
           />
           {selected ? (
-            <Chat key={selected.id} doc={selected} llm={health?.llm} onOpen={openCitation}
-                  onOpenDocument={() => openDocument(selected)} />
+            <Chat
+              key={searchAll ? "all" : selected.id}
+              doc={searchAll ? null : selected}
+              docCount={indexed.length}
+              llm={health?.llm}
+              firstQuestion={carry}
+              onFirstQuestionTaken={() => setCarry(null)}
+              onOpen={openCitation}
+              onOpenDocument={() => openDocument(selected)}
+              onAskAll={(question) => {
+                setCarry(question);
+                setAskAll(true);
+              }}
+            />
           ) : (
             <section className="conversation conversation--waiting">
               <div className="conversation__empty">

@@ -112,7 +112,8 @@ def test_an_unsupported_answer_is_withheld(doc_id):
     get_provider().script.append(AnswerResult([seg("The documents do not say.")], "complete", "end_turn", "fake"))
     events = ask(doc_id, "What is the annual income limit for the beneficiary family?")
     a = events["answer"]
-    assert a["status"] == "abstained" and a["payload"]["unsupported"] and a["payload"]["nearest"]
+    assert a["status"] == "abstained" and a["payload"]["nearest"]
+    assert a["payload"]["unsupported"] is False  # the model itself said the documents do not answer
     with session_scope() as s:
         row = s.get(QueryLog, events["done"]["query_log_id"])
         assert row.llm_called and row.abstained and row.verification["abstain"]

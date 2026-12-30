@@ -94,3 +94,34 @@ def legacy_spans(page) -> tuple[int, int, set[str]]:
                         legacy_chars += n
                         fonts.add(span["font"].split("+", 1)[-1])
     return legacy_chars, total, fonts
+
+
+# A scan can carry the text layer of an earlier, failed OCR run ("a4 fl*f# fl! ai4 $ifl"). Over the
+# Sakshya-Bench PDFs (2026-12-30), pages whose image covers the page and whose text layer is such
+# junk had 15-29% plausible words, and usable text layers 80-99%. Legacy-font text also scores
+# low, so the test applies only to pages that are one large image.
+JUNK_IMAGE_SHARE = 0.8
+JUNK_PLAUSIBLE = 0.5
+JUNK_MIN_WORDS = 20
+
+_PLAUSIBLE = re.compile(r"[A-Za-z]?[a-z]{2,}|[A-Z]{2,}|\d[\d.,/:-]*|[\u0900-\u097F\u200c\u200d]{2,}"
+                        r"|[A-Za-z][a-z]+[-/'’][A-Za-z][a-z]+")
+
+
+def plausible_share(text: str) -> float | None:
+    """Share of the text's words that look like words or numbers; None if there are too few."""
+    words = [w for w in (t.strip(".,;:()[]\"'-–।|/?!“”‘’") for t in text.split()) if w]
+    if len(words) < JUNK_MIN_WORDS:
+        return None
+    return sum(1 for w in words if _PLAUSIBLE.fullmatch(w)) / len(words)
+
+
+def is_junk_scan(page, text: str) -> bool:
+    share = plausible_share(text)
+    if share is None or share >= JUNK_PLAUSIBLE:
+        return False
+    import pymupdf
+
+    area = abs(page.rect)
+    return bool(area) and any(abs(pymupdf.Rect(i["bbox"]) & page.rect) / area >= JUNK_IMAGE_SHARE
+                              for i in page.get_image_info())
