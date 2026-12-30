@@ -179,6 +179,12 @@ def test_an_answer_without_any_marker_is_asked_for_once_more(client, doc_id, fak
     assert len(fake.requests) == 2 and "End every sentence" in fake.requests[1].guidance
 
 
+def test_a_reply_cut_off_before_its_marker_is_asked_for_once_more(client, doc_id, fake):
+    fake.script = [AnswerResult([Segment("The deposit is 3000 rupees", [])], "complete", "stop", "fake")]
+    msg = dict(ask(client, start(client, doc_id), "What security deposit in rupees is payable?"))["answer"]
+    assert msg["payload"]["kind"] == "answer" and len(fake.requests) == 2
+
+
 def test_an_unusable_rewrite_is_asked_for_once_more(client, doc_id, fake):
     fake.completions = ["sorry", '{"question": null, "queries": ["zebra crossing"]}']
     ask(client, start(client, doc_id), "Who invented quantum chromodynamics lagrangians?")

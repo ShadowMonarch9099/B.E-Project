@@ -179,9 +179,12 @@ CITE_AGAIN = ("A previous reply was discarded because no sentence ended with a p
 
 
 def forgot_citations(v, intent: str) -> bool:
-    """Several sentences and not one marker: a formatting slip more often than a refusal, which is one line."""
-    return (v.abstain and bool(v.removed) and all(x.reason == "no_citation" for x in v.removed)
-            and (intent == "overview" or len(v.removed) > 1))
+    """Not one marker, although the reply has several sentences or stops short: a formatting slip or a
+    reply cut off by the host, more often than a refusal, which is one finished line."""
+    if not (v.abstain and v.removed and all(x.reason == "no_citation" for x in v.removed)):
+        return False
+    cut = not v.removed[-1].text.rstrip().endswith((".", "।", "!", "?", ")", "”", '"'))
+    return intent == "overview" or len(v.removed) > 1 or cut
 
 
 async def _ask_again(provider, request: AnswerRequest) -> AnswerResult | None:

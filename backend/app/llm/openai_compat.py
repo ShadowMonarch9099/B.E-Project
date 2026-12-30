@@ -84,7 +84,10 @@ SETUP_HINT = ("Answers need an API key for Groq, OpenRouter or NVIDIA NIM. Add G
               "restart the backend. Search, abstention and the document viewer work without a key.")
 
 # "[2]", "[1][4]", "[1, 3]", "[2-3]", "[passage 2]"; leading spaces go with the marker.
-_MARKER = re.compile(r"\s*(?:\[\s*(?:passages?|source|p\.?)?\s*\d+(?:\s*(?:,|;|–|-|and)\s*\d+)*\s*\])+",
+# gpt-oss also writes "【2】" and "【2†L3-5】", and a host sometimes cuts the reply inside the last
+# marker ("... [7", "... ["): unread, these made correct answers look uncited and they were withheld.
+_NUMS = r"(?:passages?|source|p\.?)?\s*\d+(?:\s*(?:,|;|–|-|and)\s*\d+)*"
+_MARKER = re.compile(rf"\s*(?:\[\s*{_NUMS}\s*\]|【\s*{_NUMS}\s*(?:†[^】]*)?】)+|\s*[\[【]\s*(?:\d+\s*)?$",
                      re.IGNORECASE)
 _THINK = re.compile(r"<think>.*?(?:</think>|$)", re.DOTALL)
 _WORDS = re.compile(r"[^\W_]+", re.UNICODE)
@@ -123,7 +126,7 @@ def build_messages(request: AnswerRequest) -> tuple[list[dict], dict[int, int]]:
 
 def _expand(marker: str) -> list[int]:
     out: list[int] = []
-    for group in re.findall(r"\[([^\]]*)\]", marker):
+    for group in re.findall(r"[\[【]([^\]】]*)[\]】]", marker):  # a marker cut short ("[1") is not trusted
         for a, b in re.findall(r"(\d+)\s*(?:[–-]\s*(\d+))?", group):
             lo, hi = int(a), int(b or a)
             out.extend(range(lo, min(hi, lo + 20) + 1) if hi >= lo else [lo])
@@ -151,7 +154,7 @@ def parse_cited(text: str, numbers: dict[int, int], passages: dict[int, Passage]
     clean, marks, pos = "", [], 0
     for m in _MARKER.finditer(text):
         clean += text[pos:m.start()]
-        marks.append((len(clean), _expand(m.group())))
+        marks.append((len(clean), _expand(re.sub(r"†[^】]*", "", m.group()))))
         pos = m.end()
     clean += text[pos:]
     spans, offset = [], 0

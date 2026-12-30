@@ -494,3 +494,24 @@ Decisions that change something in this plan, newest last. Each says what change
 
 **What it costs.** One extra short call to the answer model when an answer comes back in the wrong language (it did not happen in the four demo questions after the instruction was added). Single-digit numbers and numbers written in words are not checked.
 
+### 2026-12-30 · Loosely asked questions, a local answer model, junk text layers
+
+**What was wrong.** The gate threshold (τ = 0.15) suits precise questions. The cross-encoder scores short or broad ones about 0.002–0.07 even against the right page, so "what is this document about" was refused again and again in our own query log.
+
+**Decision.** Questions are classified by local rules before retrieval (`backend/app/retrieval/intent.py`), and `backend/app/answer/find.py` treats each kind differently:
+- *About the whole document:* a sample from its start to its end is read; nothing is searched and the gate does not apply.
+- *Short or broad:* searched as typed. If the evidence is weak, spelling is corrected against the document's own words, the answer model proposes other wordings, and the search is repeated. If it still scores low, the answer model reads the closest passages and decides whether they answer the question.
+- *Follow-up:* completed from the earlier questions first.
+- *Precise:* the gate still refuses, after one more search in other words.
+
+N4's promise is unchanged: every sentence shown needs a citation, and every figure must be on the cited page. What changes is *who refuses*: for broad questions it is now often the answer model instead of the gate, so H5 (the calibrated gate) must be evaluated on precise and broad questions separately. An answer of several sentences without a single citation marker is asked for once more, because it is usually a formatting slip and used to be shown as "the documents do not answer this".
+
+**What it costs.** One more model call when the first search is weak. **More leaves the machine** when a hosted provider is used: for the rewording, the question, up to three earlier questions, the file name and the first 500 characters of the document are sent, also for questions that are then refused. `SAKSHYA_REWRITE=off` keeps to the local steps.
+
+**Local answer model (back to §7.3).** Gemma 3 4B Instruct, 4-bit, through llama.cpp on 127.0.0.1 is now a provider (`SAKSHYA_LOCAL_LLM=on`): it is tried first, and hosted providers with a key are the fallback; `SAKSHYA_LLM_PROVIDER=local` uses nothing hosted. This makes §7.3's decision available again without removing the 2026-10-03 option. The pilot §7.3 asks for (several models, compared on dev) has not been run. It stays off until switched on.
+
+**Junk text layers.** Some scanned notices hide the output of a failed OCR run behind the page image. A page that is one large image and whose text layer has under 50% word-like tokens is now read with OCR. Measured on the benchmark's PDFs: junk pages 15–29%, usable text layers 80% or more. A single page that times out in Tesseract no longer fails the document.
+
+**Speed.** Reranker scores are cached per question and passage and batched by length, and fewer passages are reranked in the second search. 8-bit quantization of the reranker was tried and dropped: it was slower on this laptop and changed the scores.
+
+**How it was checked.** `python -m eval vague` on 68 pilot questions (`backend/eval/pilot/vague.jsonl`), reported in `docs/results/vague-pilot.md`. They were written and checked against the pages by an AI assistant, no person has verified them, and the feature was tuned on them, so they are a development check, **not** Sakshya-Bench and not an accuracy figure.

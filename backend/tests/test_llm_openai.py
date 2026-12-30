@@ -189,3 +189,15 @@ def test_answer_language_and_rewrite_parsing():
     assert messages[-1]["content"].endswith("Question: What is the limit?\n\nAnswer in English.")
     assert oc.parse_numbered("Here you go:\n1. First.\n2) Second.", 2) == ["First.", "Second."]
     assert oc.parse_numbered("1. Only one.", 2) is None
+
+
+@pytest.mark.parametrize("text,said,cited", [
+    ("The scheme started in 2016【1】【2】.", "The scheme started in 2016.", [11, 12]),
+    ("The scheme started in 2016【1†L3-5】.", "The scheme started in 2016.", [11]),
+    ("The scheme started in 2016 [1", "The scheme started in 2016", []),  # cut off: asked for once more
+    ("The scheme started in 2016 [", "The scheme started in 2016", []),
+])
+def test_other_citation_styles(text, said, cited):
+    passages = {11: Passage(11, "f.pdf · p. 1", "The scheme started in 2016."), 12: Passage(12, "f.pdf · p. 2", "x")}
+    (seg,) = oc.parse_cited(text, {1: 11, 2: 12}, passages)
+    assert seg.text.strip() == said and [c.chunk_id for c in seg.citations] == cited
