@@ -256,12 +256,16 @@ export default function Workspace() {
             uploads={uploads}
             selectedId={searchAll ? null : (selected?.id ?? null)}
             allSelected={searchAll}
-            onSelectAll={() => setAskAll(true)}
+            onSelectAll={() => {
+              setAskAll(true);
+              setViewer(null);
+            }}
             busy={busy}
             maxFileMb={limits.max_file_mb}
             onFiles={handleFiles}
             onSelect={(d) => {
               setSelectedId(d.id);
+              if (viewer?.docId !== d.id) setViewer(null); // not another document's page beside this one
               setAskAll(false);
             }}
             onOpen={openDocument}

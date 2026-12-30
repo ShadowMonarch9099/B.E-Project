@@ -20,6 +20,7 @@ A citation-grounded Retrieval-Augmented Generation system for private English, H
 | `BE_RAG_Review1_Redesigned.pptx` | Stage I (Review 1) presentation |
 | `BE_RAG_Review2.pptx` | Review 2 presentation (Sakshya), rebuilt from the Review 1 deck using the guide in `docs/Review2_Plan.md` §14 |
 | `create_rag_project_pdfs.ps1` | Script that generates the synopsis and research-gap PDFs |
+| `Sakshya_Review_Dec2026.pptx` | **Current review presentation** (30 December 2026), with speaker notes |
 | `docs/Review2_Plan.md` | **Current project plan (Sakshya) for Review 2.** Supersedes the plan v2 PDF and Review 1 deck where they disagree |
 | `docs/prebuilt_models.md` | Prebuilt models for detection and extraction, mapped to the plan's stages |
 | `docs/sakshya.html` | Review of the plan and the "Sakshya" counter-proposal (open in a browser) |
@@ -246,7 +247,7 @@ Sakshya can write its answers with an open model on the laptop, so nothing leave
 2. In `backend/.env` set `SAKSHYA_LOCAL_LLM=on`. The local model then answers first, and any hosted provider with a key is the fallback. Add `SAKSHYA_LLM_PROVIDER=local` to use no hosted provider at all.
 3. Start it from `backend/` with `.venv/bin/python -m app.llm serve` (port 8081, this computer only). On Windows, `start.bat` starts it when the setting is on.
 
-It needs about 3 GB of free RAM. The ask bar says which model writes the answers and whether anything is sent out. What we measured is in [docs/results](docs/results/README.md).
+It needs about 3 GB of free RAM on top of the app; close other programs on a 16 GB laptop. In a trial of 8 questions it was clearly weaker than the hosted model, mostly in Marathi and Hindi, so it is off by default. The ask bar says which model writes the answers and whether anything is sent out. What we measured is in [docs/results](docs/results/README.md).
 
 ## Research questions
 

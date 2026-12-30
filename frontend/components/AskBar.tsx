@@ -85,7 +85,9 @@ export default function AskBar({
         ) : (
           llm?.local
           ? `Every answer cites its page. ${answerNotice(llm)}`
-          : `Every answer cites its page. The question and the passages used are sent to ${llm?.provider ?? "the answer model"} to write it.`
+          : `Every answer cites its page. Your question, with the file’s name, opening lines and closest passages, goes to ${
+              (llm?.chain ?? []).filter((p) => p.configured).map((p) => p.provider).join(" or ") || llm?.provider || "the answer model"
+            } to write it.`
         )}
       </p>
     </div>

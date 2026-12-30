@@ -55,6 +55,19 @@ The artifact's student asks in Hinglish about English university circulars. Saks
 - **Route:** direct, rule `same_language`. Probe scores: direct 0.002, translate 0.002, hybrid 0.006.
 - **Gate:** best reranker score **0.0075 < τ = 0.15**, so Sakshya abstains **without calling the answer model** and shows the nearest pages (27, 28 and 9, about counselling and record-keeping). The OCR'd text of the module never mentions आयुष्मान (Ayushman).
 
+## 5. Loosely asked questions (30 December 2026)
+
+- **Document:** `mh-gr-04`, the Shiv Bhojan order of 1 October 2026, 8 pages in Marathi. Ask in this order, in one conversation; each was asked in the browser or in the pilot run (`docs/results/vague-pilot.md`).
+
+| Type | What should come back |
+| --- | --- |
+| `thali price` | ₹50 in urban areas, ₹35 in rural areas, ₹10 paid by the person eating (p. 2) |
+| `khana kitne ka hai` | The same in Hinglish, with **Show in Devanagari** (p. 2) |
+| `and in villages?` | ₹35, understood from the question before it (p. 2) |
+| `chicken price` | **Not found**, the nearest pages, and questions the order can answer |
+
+Then choose **All documents** and ask `who can i complain to about caste discrimination`: the answer comes from `sppu-01`, p. 1. Wording varies between runs, and the free hosted plans slow down after several questions in a minute. Ask one question before the audience arrives, so that the models are loaded.
+
 ## Run it yourself
 
 1. Start the app (README, "Run it locally" or Docker) and index the documents: `cd backend && .venv/bin/python -m app.bench fetch && .venv/bin/python -m app.bench upload`.

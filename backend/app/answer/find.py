@@ -121,6 +121,9 @@ async def find(question: str, doc_ids: list[str] | None, earlier: list[str], pro
                                                      loose=True))
         found.retrieval, found.searched = r, extra
     notes = [f"Read the question as: {found.understood}"] if found.understood else []
+    # On screen, only in the script the user typed: a Marathi "Read as" under an English question confuses.
+    if found.understood and script_of(found.understood) != script_of(question):
+        found.understood = None
     if broad:
         notes.append(BROAD_GUIDANCE)
     found.guidance = "\n".join(notes) or None
