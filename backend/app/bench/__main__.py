@@ -106,6 +106,7 @@ def index(args) -> None:
 
     if not init_db():
         sys.exit("database not reachable")
+    language.TRANSLATE_BATCH = 24  # nobody is waiting for an answer here: larger batches are faster
     shadow_on, language.SHADOW_ON = language.SHADOW_ON, False
     docs = sorted((d for d in man.load()["documents"] if d.get("sha256") and (not args.only or d["id"] in args.only)),
                   key=lambda d: d.get("pages") or 0)

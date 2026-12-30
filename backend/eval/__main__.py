@@ -247,6 +247,16 @@ def cmd_vague(args) -> None:
     print(f"wrote {path} and {path.with_suffix('.md').name}")
 
 
+def cmd_local_models(args) -> None:
+    from . import local_models
+
+    if args.step == "prepare":
+        _need_db()
+        local_models.prepare(args.questions, args.n)
+    else:
+        local_models.run(args.models, args.limit)
+
+
 def cmd_judge(args) -> None:
     from . import judge
 
@@ -354,6 +364,12 @@ def main() -> None:
     p.add_argument("results")
     p.add_argument("--questions", required=True)
     p.add_argument("--resamples", type=int, default=1000)
+    p = sub.add_parser("local-models")
+    p.add_argument("step", choices=["prepare", "run"])
+    p.add_argument("models", nargs="*")
+    p.add_argument("--questions", default="bench/questions.jsonl")
+    p.add_argument("--n", type=int, default=40)
+    p.add_argument("--limit", type=int)
     p = sub.add_parser("judge")
     p.add_argument("what", choices=["pages", "answers"])
     p.add_argument("results", nargs="+")
@@ -370,7 +386,7 @@ def main() -> None:
     p.add_argument("--resamples", type=int, default=1000)
     args = ap.parse_args()
     {"run": cmd_run, "known-item": cmd_known_item, "noise": cmd_noise, "tau": cmd_tau, "cost": cmd_cost,
-     "answers": cmd_answers, "vague": cmd_vague, "train": cmd_train, "public": cmd_public, "claims": cmd_claims, "judge": cmd_judge, "rescore": cmd_rescore, "report": cmd_report}[args.cmd](args)
+     "answers": cmd_answers, "vague": cmd_vague, "train": cmd_train, "public": cmd_public, "claims": cmd_claims, "judge": cmd_judge, "local-models": cmd_local_models, "rescore": cmd_rescore, "report": cmd_report}[args.cmd](args)
 
 
 if __name__ == "__main__":

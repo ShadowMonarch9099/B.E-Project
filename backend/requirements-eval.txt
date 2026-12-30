@@ -1,0 +1,4 @@
+-r requirements-dev.txt
+# Only for the experiments (python -m eval ...), not for the app
+scikit-learn>=1.5
+pyarrow>=17

@@ -6,12 +6,14 @@ Sakshya-Bench tests whether a system finds the right **page** of a public Englis
 
 | Step | Done by | Recorded as |
 | --- | --- | --- |
-| Draft a question and quote its evidence | `openai/gpt-oss-120b`, one page at a time | `created_by`, `gold.annotator` |
-| Find the page and evidence again, without seeing the draft's answer | a different model, `deepseek/deepseek-v4.1-flash` | `second.annotator` |
+| Draft a question and quote its evidence, one page at a time | `openai/gpt-oss-120b` (302 of 399), `nvidia/nemotron-3-ultra-550b` (97) | `created_by`, `gold.annotator` |
+| Find the page and evidence again, without seeing the draft's answer (the 341 answerable questions) | a different model each time: `nvidia/nemotron-3.5-super-vl-120b` (296), `deepseek/deepseek-v4.1-flash` (28), `nvidia/nemotron-3-ultra-550b` (17) | `second.annotator` |
 | Read the questions and drop bad ones | Claude (AI assistant) | status `ai_checked` |
 | Verify | **a person: still to be done** | status `verified` |
 
-No person has checked these questions yet. Agreement figures compare two models. Do not call them inter-annotator agreement between people, in the report or in a viva.
+The free model services ran out of quota part-way, which is why more than one model appears in a row.
+
+No person has checked these questions yet; 65 are marked `for_people` for that check. Agreement figures compare two models. Do not call them inter-annotator agreement between people, in the report or in a viva.
 
 ## What a person does
 
@@ -43,8 +45,17 @@ No person has checked these questions yet. Agreement figures compare two models.
 
 Splits are by document (about 50% train, 15% dev, 35% test) and frozen before anything is trained. A document that a feature was tuned on earlier (`tuned_on` in the manifest) never goes to test. The router is trained on train; the refusal threshold is chosen on dev; test is run once, for the report.
 
+## Fixed before any result was seen
+
+- **Main setting:** search over the whole collection. Searching inside one chosen document is reported second.
+- **`needs_document`** marks 117 questions that only make sense once a document is chosen ("What is the last date to apply?"). They are left out of the whole-collection runs. They were marked before any system was run.
+- **Also-right pages.** Several documents state the same fact, so a page other than the gold page can be right. An AI judge (`nemotron-3.5-super-vl-120b`) reads the top five pages of every compared system, pooled, without being told which system found them. Scores are given both ways: gold page only, and gold plus judged pages.
+- **Test is run once**, after the router, thresholds and checks are fixed on train and dev.
+
 ## Known limits
+
+- The judge of the pooled pages was also the second annotator for 296 questions, so the two are not independent.
 
 - The questions come from single pages, so none needs two pages combined.
 - Dropping questions that the second model could not place removes some hard but fair ones, so scores run high.
-- `gpt-oss-120b` wrote the questions and also writes the app's hosted answers.
+- `gpt-oss-120b` wrote most of the questions and also writes the app's hosted answers.

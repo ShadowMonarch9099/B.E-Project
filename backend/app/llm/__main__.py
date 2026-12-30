@@ -35,18 +35,26 @@ async def models(filter_text: str | None) -> None:
 CONTEXT = os.environ.get("SAKSHYA_LOCAL_CONTEXT", "12288")  # tokens: passages, history and answer
 
 
-def serve() -> None:
-    """llama-server on 127.0.0.1:8081 with the first .gguf in <models>/llm. Both are downloads (README)."""
+def server_command(model, port: int = 8081) -> list[str]:
+    """llama-server for one .gguf. Thinking is off: a laptop cannot spare minutes of hidden reasoning."""
     binary = next((p for p in (config.MODEL_DIR / "llama.cpp").rglob("llama-server*")
                    if p.name in ("llama-server", "llama-server.exe")), None)
-    model = next(iter(sorted((config.MODEL_DIR / "llm").glob("*.gguf"))), None)
     if binary is None or model is None:
         sys.exit(f"The local model is not installed: put llama.cpp in {config.MODEL_DIR / 'llama.cpp'} and a .gguf "
                  f"model in {config.MODEL_DIR / 'llm'} (see the README, \"Answers without an API\").")
     threads = os.environ.get("SAKSHYA_LOCAL_THREADS") or str(max(2, (os.cpu_count() or 4) - 4))
-    print(f"Serving {model.name} on http://127.0.0.1:8081 ({threads} threads)", flush=True)
-    sys.exit(subprocess.call([str(binary), "-m", str(model), "--host", "127.0.0.1", "--port", "8081", "-c", CONTEXT,
-                              "-np", "1", "-t", threads, "--alias", "gemma-3-4b-it", "--no-webui"]))
+    return [str(binary), "-m", str(model), "--host", "127.0.0.1", "--port", str(port), "-c", CONTEXT, "-np", "1",
+            "-t", threads, "--alias", model.stem, "--reasoning", "off", "--no-webui"]
+
+
+def serve() -> None:
+    """llama-server on 127.0.0.1:8081 with the first .gguf in <models>/llm, or the one whose file name holds
+    SAKSHYA_LOCAL_GGUF. Binary and model are downloads (README)."""
+    want = os.environ.get("SAKSHYA_LOCAL_GGUF", "").lower()
+    model = next((p for p in sorted((config.MODEL_DIR / "llm").glob("*.gguf")) if want in p.name.lower()), None)
+    cmd = server_command(model)
+    print(f"Serving {model.name} on http://127.0.0.1:8081", flush=True)
+    sys.exit(subprocess.call(cmd))
 
 
 def main() -> None:

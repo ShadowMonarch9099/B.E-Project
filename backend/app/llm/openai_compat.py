@@ -53,6 +53,7 @@ class Preset:
     default_model: str
     headers: tuple = ()
     timeout_s: float | None = None  # None: TIMEOUT_S
+    extra: tuple = ()  # request fields the API adds to OpenAI's, as (name, value) pairs
 
 
 # A model on this computer: llama.cpp's server (`python -m app.llm serve`) or anything else that
@@ -74,7 +75,10 @@ PRESETS = {p.name: p for p in [
     Preset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY",
            "SAKSHYA_OPENROUTER_MODEL", "openai/gpt-oss-120b", (("X-Title", "Sakshya"),)),
     Preset("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY",
-           "SAKSHYA_NVIDIA_MODEL", "openai/gpt-oss-20b"),  # NIM does not serve gpt-oss-120b (2026-10-04)
+           "SAKSHYA_NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b",
+           # gpt-oss-20b was withdrawn there (410, 2026-12-31). With thinking on, Nemotron can spend the
+           # whole reply on reasoning.
+           extra=(("chat_template_kwargs", {"enable_thinking": False}),)),
 ]}
 DEFAULT_ORDER = "groq,openrouter,nvidia"
 ALL_PRESETS = {**PRESETS, "local": LOCAL}
@@ -250,7 +254,7 @@ class OpenAICompatProvider:
             return None
         try:
             r = await self.client().chat.completions.create(
-                model=self.model, max_tokens=max_tokens, temperature=0.0,
+                model=self.model, max_tokens=max_tokens, temperature=0.0, extra_body=dict(self.preset.extra) or None,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
         except openai.OpenAIError as exc:
             log.warning("%s completion failed: %s", self.preset.label, type(exc).__name__)
@@ -265,6 +269,8 @@ class OpenAICompatProvider:
             kwargs["stream_options"] = {"include_usage": True}
         if REASONING_EFFORT:
             kwargs["reasoning_effort"] = REASONING_EFFORT
+        if self.preset.extra:
+            kwargs["extra_body"] = dict(self.preset.extra)
         return await self.client().chat.completions.create(**kwargs)
 
     async def stream(self, request: AnswerRequest) -> AsyncIterator[AnswerEvent]:
@@ -323,6 +329,7 @@ async def _rewrite(provider: "OpenAICompatProvider", sentences: list[str],
     try:
         r = await provider.client().chat.completions.create(
             model=provider.model, max_tokens=MAX_TOKENS, temperature=0.0,
+            extra_body=dict(provider.preset.extra) or None,
             messages=[{"role": "system", "content": REWRITE_PROMPT},
                       {"role": "user", "content": f"{instruction}\n\n{body}"}])
     except openai.OpenAIError as exc:
