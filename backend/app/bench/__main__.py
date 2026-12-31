@@ -8,6 +8,7 @@
     .venv/bin/python -m app.bench freeze           # freeze the splits before any tuning
     .venv/bin/python -m app.bench export out.jsonl # verified questions with gold pages and splits
     .venv/bin/python -m app.bench import           # AI-checked questions into /annotate, as drafts to verify
+    .venv/bin/python -m app.bench check            # page where a person checks the 65 set-aside questions
     .venv/bin/python -m app.bench stats            # counts, agreement (kappa, token-F1), manifest summary
 
 `fetch` records each document's SHA-256, size, page count and text layer (native, scanned,
@@ -259,6 +260,12 @@ def stats(args) -> None:
     print(json.dumps(out, indent=2, ensure_ascii=False))
 
 
+def check(args) -> None:
+    from .people import serve
+
+    serve(args.port, not args.no_browser)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m app.bench", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -281,9 +288,12 @@ def main() -> None:
     im = sub.add_parser("import")
     im.add_argument("path", nargs="?")
     im.add_argument("--sample", action="store_true", help="only the 15% chosen for people to check")
+    c = sub.add_parser("check")
+    c.add_argument("--port", type=int, default=8100)
+    c.add_argument("--no-browser", action="store_true")
     sub.add_parser("stats")
     args = ap.parse_args()
-    {"fetch": fetch, "upload": upload, "index": index, "facts": facts, "splits": splits, "freeze": freeze, "export": export, "import": import_questions, "stats": stats}[args.cmd](args)
+    {"fetch": fetch, "upload": upload, "index": index, "facts": facts, "splits": splits, "freeze": freeze, "export": export, "import": import_questions, "check": check, "stats": stats}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,11 @@ The free model services ran out of quota part-way, which is why more than one mo
 
 No person has checked these questions yet; 65 are marked `for_people` for that check. Agreement figures compare two models. Do not call them inter-annotator agreement between people, in the report or in a viva.
 
-## What a person does
+## Checking the 65 set-aside questions
+
+Double-click `check_questions.bat`. Each question appears beside its page, with the evidence marked yellow. Choose *Right as it is*, *Needs a correction* or *Remove question*; every choice is saved at once in `backend/bench/human_checks.jsonl`, with the name typed at the top (the repository is public, so initials are enough). It does not change `questions.jsonl`. On another laptop, run `python -m app.bench fetch` once first.
+
+## Writing questions, and marking pages twice
 
 1. `python -m app.bench import --sample` loads the 15% sample into `/annotate` as drafts (set `SAKSHYA_RESEARCH=on` for the backend and the frontend first, the page is off otherwise); without `--sample`, all of them.
 2. For each question, open the page and decide using the rules below. Correct the page or span, verify it, or delete it.

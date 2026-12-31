@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check the questions · Sakshya-Bench</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:17px/1.5 "Mukta","Nirmala UI","Segoe UI",sans-serif;color:#111;background:#fafafa}
+header{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:10px 20px;background:#fff;border-bottom:1px solid #ddd}
+header b{font-size:19px}header span{color:#555}header label{margin-left:auto}
+main{display:grid;grid-template-columns:minmax(340px,460px) 1fr;height:calc(100vh - 62px)}
+.left{overflow:auto;padding:18px 20px;background:#fff;border-right:1px solid #ddd}
+.right{overflow:auto;padding:14px 20px}
+.right img{width:100%;max-width:1000px;display:block;margin:10px auto;border:1px solid #ccc;background:#fff;min-height:300px}
+h2{font-size:14px;margin:18px 0 2px;color:#555;font-weight:600}h1{font-size:22px;line-height:1.4;margin:6px 0}
+p{margin:4px 0}.quote{border-left:3px solid #111;padding-left:10px}.meta{color:#555;font-size:15px}
+ul{margin:4px 0;padding-left:20px;font-size:15px}
+button,input,textarea,select{font:inherit}input,textarea,select{padding:7px 10px;border:1px solid #999;border-radius:8px;background:#fff}
+textarea{width:100%;margin-top:4px}
+button{padding:8px 14px;border:1px solid #111;border-radius:8px;background:#fff;cursor:pointer}button:hover{background:#eee}
+button:disabled{opacity:.4;cursor:default}
+.go{background:#111;color:#fff;width:100%;margin-top:14px}.go:hover{background:#333}
+.row{display:flex;gap:8px;margin-top:8px;align-items:center}.row>button{flex:1}
+.bar{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+#msg{color:#a11200;min-height:1.5em;margin-top:8px}.on{outline:3px solid #e0a800}
+@media(max-width:800px){main{display:block;height:auto}.left{border:0}}
+</style></head><body>
+<header><b>Check the questions</b><span id="count"></span>
+<label>Your name <input id="name" maxlength="64" autocomplete="off"></label></header>
+<main><section class="left">
+<div class="row" style="margin-top:0"><button id="prev">Previous</button><select id="jump" aria-label="Go to question" style="flex:2;min-width:0"></select><button id="next">Next</button></div>
+<p class="meta" id="info" style="margin-top:12px"></p>
+<h1 id="q"></h1>
+<h2>Expected answer</h2><p id="a"></p>
+<div id="ev"><h2>Evidence, page <span id="gp"></span> (marked yellow)</h2><p class="quote" id="span"></p></div>
+<h2>Decide</h2><ul id="rules"></ul>
+<button class="go" data-v="right">Right as it is</button>
+<label><h2>What is wrong (for the two buttons below)</h2><textarea id="note" rows="2" placeholder="For example: the answer is on page 3"></textarea></label>
+<div class="row"><button data-v="fix">Needs a correction</button><button data-v="drop">Remove question</button></div>
+<p id="msg" role="status"></p>
+</section><section class="right">
+<div class="bar"><button id="pp">Previous page</button><span id="pn"></span><button id="np">Next page</button><a id="pdf" target="_blank">Open the whole PDF</a></div>
+<img id="img" alt="Page of the document">
+</section></main>
+<script>
+const $=id=>document.getElementById(id);let qs=[],i=0,page=1,busy=false;
+const kinds={same_language:"Same language",cross_language:"Other language than the document",romanized:"Typed in Roman letters",unanswerable:"No answer in the document"};
+const said={right:"right",fix:"needs a correction",drop:"remove"};
+$("name").value=localStorage.getItem("checker")||"";
+function show(){const q=qs[i];if(!q)return;page=q.page||1;
+ $("info").textContent=`${q.document}.pdf · ${kinds[q.slice]}`+(q.needs_document?" · asked with this document chosen":"");
+ $("q").textContent=q.question;$("a").textContent=q.answer||"None. The document should not answer this.";
+ $("ev").hidden=!q.page;$("gp").textContent=q.page||"";$("span").textContent=q.span||"";
+ $("rules").replaceChildren(...(q.page?["Is the question clear and natural?","Does this page really answer it?","Is the expected answer fully right?"]:
+  [`Look through all ${q.pages} page${q.pages>1?"s":""}. In a long PDF, search for the key words.`,"Right: no page answers it.","If a page does answer it, choose “Needs a correction” and give the page."]).map(t=>Object.assign(document.createElement("li"),{textContent:t})));
+ $("note").value=q.check?.note||"";document.querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",q.check?.verdict===b.dataset.v));
+ $("pdf").href=`/file/${q.document}#page=${page}`;$("prev").disabled=!i;$("next").disabled=i===qs.length-1;pic();list()}
+function list(){$("jump").replaceChildren(...qs.map((q,n)=>new Option(`${n+1}. ${q.check?said[q.check.verdict]:"not checked"}`,n,false,n===i)));
+ $("count").textContent=`${qs.filter(q=>q.check).length} of ${qs.length} checked`}
+function pic(){const q=qs[i];$("img").src=`/page/${q.document}/${page}?question=${q.id}`;$("pn").textContent=`Page ${page} of ${q.pages}`;$("pp").disabled=page<=1;$("np").disabled=page>=q.pages;document.querySelector(".right").scrollTop=0}
+async function load(first){try{const r=await fetch("/questions?checker="+encodeURIComponent($("name").value.trim()));if(!r.ok)throw Error((await r.json()).detail);qs=await r.json();
+ if(first){const n=qs.findIndex(q=>!q.check);i=n<0?0:n}show()}catch(e){$("msg").textContent=e.message||"The checking window was closed."}}
+async function save(verdict){if(busy)return;$("msg").textContent="";const name=$("name").value.trim();if(!name){$("msg").textContent="Enter your name at the top first.";$("name").focus();return}
+ const note=$("note").value.trim();if(verdict!=="right"&&!note){$("msg").textContent="Write what is wrong first.";$("note").focus();return}
+ busy=true;try{const r=await fetch("/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:qs[i].id,checker:name,verdict,note})});
+ const b=await r.json();if(!r.ok)throw Error(typeof b.detail==="string"?b.detail:"Not saved.");qs[i].check=b;
+ let n=qs.findIndex((q,k)=>k>i&&!q.check);if(n<0)n=qs.findIndex(q=>!q.check);if(n>=0)i=n;show();$("msg").textContent=n<0?"All questions are checked. Thank you!":""}
+ catch(e){$("msg").textContent="Not saved: "+e.message}finally{busy=false}}
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>save(b.dataset.v));
+const go=n=>{i=n;$("msg").textContent="";show()};
+$("prev").onclick=()=>go(i-1);$("next").onclick=()=>go(i+1);$("jump").onchange=e=>go(+e.target.value);
+$("pp").onclick=()=>{page--;pic()};$("np").onclick=()=>{page++;pic()};
+$("name").onchange=()=>{localStorage.setItem("checker",$("name").value.trim());load(true)};load(true);
+</script></body></html>
