@@ -21,4 +21,5 @@ Where older documents (plan v2 PDF, Review 1 deck) disagree, these two win. Keep
 
 - `backend/`: FastAPI. Run the tests with `cd backend && .venv/bin/python -m pytest`.
 - `frontend/`: Next.js + TypeScript. Check it with `npm run build`.
-- Run instructions are in `README.md`.
+- Run instructions are in `README.md`; how each part works is in `docs/technical.md`.
+- `docs/submission/` holds the report, synopsis, paper draft and final deck; `docs/archive/` holds older documents.

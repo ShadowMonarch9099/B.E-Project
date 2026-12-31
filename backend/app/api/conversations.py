@@ -94,9 +94,10 @@ async def post_message(conversation_id: str, body: NewMessage):
                 yield _sse(event, data)
         except NotFound:
             yield _sse("error", {"code": "not_found", "message": "No such conversation."})
-        except Exception as exc:  # retrieval or storage failure: tell the browser, keep the server up
+        except Exception:  # retrieval or storage failure: tell the browser, keep the server up
             log.exception("Answering failed")
-            yield _sse("error", {"code": "internal", "message": f"Answering failed ({type(exc).__name__})."})
+            yield _sse("error", {"code": "internal", "message": "Something went wrong while answering. Ask again."})
 
+    # no-transform: the web server would otherwise compress the stream and hold every word back until the end
     return StreamingResponse(events(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})

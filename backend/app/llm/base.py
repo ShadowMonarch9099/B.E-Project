@@ -48,6 +48,7 @@ class AnswerRequest:
     answer_language: str | None = None
     # How to read this question (e.g. an overview, or a follow-up written out in full).
     guidance: str | None = None
+    follow_up: bool = True  # False: the question stands on its own
 
     def closing(self) -> str:
         """What follows the question in the request: guidance, then the answer language."""

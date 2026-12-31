@@ -219,12 +219,12 @@ CITE_AGAIN = ("A previous reply was discarded because no sentence ended with a p
 
 
 def forgot_citations(v, intent: str) -> bool:
-    """Not one marker, although the reply has several sentences or stops short: a formatting slip or a
-    reply cut off by the host, more often than a refusal, which is one finished line."""
+    """Not one marker, although the reply has several sentences, stops short, or states something other than that
+    the documents do not say: a formatting slip or a reply cut off by the host, not a refusal."""
     if not (v.abstain and v.removed and all(x.reason == "no_citation" for x in v.removed)):
         return False
     cut = not v.removed[-1].text.rstrip().endswith((".", "।", "!", "?", ")", "”", '"'))
-    return intent == "overview" or len(v.removed) > 1 or cut
+    return intent == "overview" or len(v.removed) > 1 or cut or not says_not_stated(v.removed[0].text)
 
 
 async def _ask_again(provider, request: AnswerRequest) -> AnswerResult | None:
@@ -281,7 +281,7 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
     await to_thread.run_sync(_set_payload, user["id"], {"passages": [p.as_dict() for p in passages]})
     yield "status", {"stage": "answering"}
     request = AnswerRequest(question, passages, history, answer_language=language_instruction(r.analysis),
-                            guidance=found.guidance)
+                            guidance=found.guidance, follow_up=found.intent.kind == "followup")
     t_llm = time.perf_counter()
     first_token = None
     result: AnswerResult | None = None

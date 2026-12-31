@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Hind, IBM_Plex_Mono, Mukta } from "next/font/google";
 import "./globals.css";
 import "./shell.css";
@@ -19,7 +19,15 @@ const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variabl
 
 export const metadata: Metadata = {
   title: "Sakshya · Ask your documents",
-  description: "Citation-grounded answers over English, Hindi and Marathi documents, including scans.",
+  description: "Ask questions about your English, Hindi and Marathi documents and see the page behind every answer.",
+  robots: { index: false, follow: false }, // private documents: keep the app out of search engines
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#131313" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

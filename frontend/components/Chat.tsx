@@ -6,14 +6,14 @@ import type { AnswerPayload, ChatMessage, Conversation, DocSummary, LlmStatus } 
 import AskBar from "./AskBar";
 import Thread, { Suggestions, type OpenCitation, type PendingAnswer } from "./Thread";
 
-// The conversation about the selected document, or about all of them (doc null): its latest
-// thread, then the ask bar. Questions to start from come from the text of the document.
 /** An answer whose sentence check never arrived (the page or the server was closed) says so. */
 function settleCheck(m: ChatMessage): ChatMessage {
   const p = m.payload as Partial<AnswerPayload>;
   return p?.checking ? ({ ...m, payload: { ...p, checking: false, unchecked: true } } as ChatMessage) : m;
 }
 
+// The conversation about the selected document, or about all of them (doc null): its latest
+// thread, then the ask bar. Questions to start from come from the text of the document.
 export default function Chat({
   doc,
   docCount,
@@ -37,6 +37,7 @@ export default function Chat({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState<PendingAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stopped, setStopped] = useState(false); // the last question was stopped before its answer
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const runRef = useRef(0);
@@ -75,18 +76,43 @@ export default function Chat({
     };
   }, [docId, lastAsked]);
 
-  // Keep the newest message in view.
+  // Keep the newest message in view, unless the reader has scrolled up to read something else.
+  const stick = useRef(true);
+  const lastTop = useRef(0);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (el.scrollTop < lastTop.current - 2) stick.current = false;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stick.current = true;
+    lastTop.current = el.scrollTop;
+  };
+  const asking = pending !== null;
+  useEffect(() => {
+    stick.current = true; // a new question or answer
+  }, [messages.length, asking]);
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [messages.length, pending?.text.length, pending]);
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, pending]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    // Notes, marks and suggestions appear below the answer a little later.
+    const grow = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    grow.observe(el);
+    if (el.firstElementChild) grow.observe(el.firstElementChild);
+    return () => grow.disconnect();
+  }, [loaded, asking, messages.length]);
 
   const ask = useCallback(
     async (question: string) => {
       if (pending) return false;
       const run = ++runRef.current; // the check of an earlier answer may still be arriving
       setError(null);
-      setPending({ question, stage: "retrieving", text: "", showQuestion: true });
+      setStopped(false);
+      setPending({ question, stage: "retrieving", text: "", pages: [], showQuestion: true });
       try {
         const c = conv ?? (await createConversation(docId));
         if (!conv) setConv(c);
@@ -101,6 +127,11 @@ export default function Chat({
               }
               const stage = data.stage as PendingAnswer["stage"];
               setPending((p) => (p ? { ...p, stage } : p));
+            } else if (event === "retrieval") {
+              const top = (data.top ?? []) as { page_no: number; filename: string }[];
+              // Page numbers mean little when the passages come from several files.
+              const pages = docId === null ? [] : [...new Set(top.map((t) => t.page_no))].slice(0, 4);
+              setPending((p) => (p ? { ...p, pages } : p));
             } else if (event === "delta") {
               setPending((p) => (p ? { ...p, stage: "answering", text: p.text + String(data.text ?? "") } : p));
             } else if (event === "answer") {
@@ -131,6 +162,12 @@ export default function Chat({
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  const stop = () => {
+    abortRef.current?.abort();
+    setPending(null);
+    setStopped(true);
+  };
+
   useEffect(() => {
     if (!loaded || !firstQuestion) return;
     onFirstQuestionTaken();
@@ -141,6 +178,7 @@ export default function Chat({
     setConv(null);
     setMessages([]);
     setError(null);
+    setStopped(false);
   };
 
   const asked = new Set(messages.filter((m) => m.role === "user").map((m) => m.content));
@@ -165,20 +203,25 @@ export default function Chat({
         </div>
         <div className="conversation__actions">
           {doc && (doc.has_viewer || doc.anchor === "paragraph") && (
-            <button type="button" className="btn-text" onClick={onOpenDocument}>
-              View document
+            <button type="button" className="btn-text" aria-label="Open document" onClick={onOpenDocument}>
+              Open<span className="wide-only"> document</span>
             </button>
           )}
           {messages.length > 0 && !pending && (
-            <button type="button" className="btn-text" onClick={newConversation}>
-              New conversation
+            <button type="button" className="btn-text" aria-label="New conversation" onClick={newConversation}>
+              New<span className="wide-only"> conversation</span>
             </button>
           )}
         </div>
       </header>
 
-      <div className="conversation__scroll" ref={scrollRef}>
-        {messages.length === 0 && !pending && !error ? (
+      <div className="conversation__scroll" ref={scrollRef} onScroll={onScroll}>
+        {!loaded ? (
+          <div className="thread skeletons" role="status" aria-label="Opening the conversation">
+            <span className="skeleton skeleton--user" />
+            <span className="skeleton" />
+          </div>
+        ) : messages.length === 0 && !pending && !error ? (
           <div className="conversation__empty">
             <p className="conversation__lead">
               {doc ? "Ask anything about this document." : "Ask across all your documents."}
@@ -195,6 +238,7 @@ export default function Chat({
               messages={messages}
               pending={pending}
               error={error}
+              stopped={stopped}
               onOpen={onOpen}
               onRetry={ask}
               allDocuments={!doc}
@@ -212,6 +256,7 @@ export default function Chat({
       <AskBar
         onAsk={ask}
         busy={pending !== null}
+        onStop={stop}
         llm={llm}
         placeholder={messages.length > 0 ? "Ask a follow-up, or something new…" : undefined}
       />

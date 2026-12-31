@@ -84,7 +84,7 @@ PRESETS = {p.name: p for p in [
 DEFAULT_ORDER = "groq,openrouter,nvidia"
 ALL_PRESETS = {**PRESETS, "local": LOCAL}
 
-SETUP_HINT = ("No answer model is switched on. Set SAKSHYA_LOCAL_LLM=on to use the one on this computer, or add an API key for Groq, OpenRouter or NVIDIA NIM: GROQ_API_KEY, "
+SETUP_HINT = ("Answers are not set up yet. Set SAKSHYA_LOCAL_LLM=on to use the one on this computer, or add an API key for Groq, OpenRouter or NVIDIA NIM: GROQ_API_KEY, "
               "OPENROUTER_API_KEY and/or NVIDIA_API_KEY in backend/.env (see backend/.env.example) and "
               "SAKSHYA_LLM_PROVIDER=auto, then restart the backend. Search and the document viewer work without either.")
 
@@ -105,9 +105,18 @@ def passage_block(n: int, p: Passage) -> str:
     return f"{head}\n{p.text}"
 
 
-def build_messages(request: AnswerRequest) -> tuple[list[dict], dict[int, int]]:
+EARLIER_CHARS = 400  # of an earlier answer, when only its text is repeated
+
+
+def build_messages(request: AnswerRequest, compact: bool = False) -> tuple[list[dict], dict[int, int]]:
     """The chat messages, and passage number -> chunk id. Passages are numbered across the
-    whole conversation (turn 1: 1-6, turn 2: 7-12, ...) so earlier turns never change."""
+    whole conversation (turn 1: 1-6, turn 2: 7-12, ...) so earlier turns never change.
+
+    `compact`, for the model on this computer: earlier turns are repeated as text above the question, without their
+    passages. Reading those again took about 15 s per follow-up. Stored answers also carry no passage numbers, and
+    a small model that sees them as its own replies stops writing numbers itself, so right answers were withheld.
+    A question that stands on its own is sent alone: next to the last answer, the model avoided repeating it and
+    replied with something else (the price asked twice came back as opening hours)."""
     messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT_NUMBERED}]
     numbers: dict[int, int] = {}
 
@@ -119,10 +128,15 @@ def build_messages(request: AnswerRequest) -> tuple[list[dict], dict[int, int]]:
             blocks.append(passage_block(n, p))
         return {"role": "user", "content": "Passages:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"}
 
-    for turn in request.history:
+    for turn in ([] if compact else request.history):
         messages.append(user_turn(turn.question, turn.passages))
         messages.append({"role": "assistant", "content": turn.answer})
     last = user_turn(request.question, request.passages)
+    if compact and request.history and request.follow_up:
+        earlier = "\n".join(f"Question: {t.question}\nAnswer: {t.answer[:EARLIER_CHARS]}" for t in request.history)
+        head, _, _ = last["content"].rpartition("\n\nQuestion: ")
+        last["content"] = (f"{head}\n\nEarlier in this conversation (to understand the question; do not cite it):\n{earlier}"
+                           f"\n\nQuestion: {request.question}")
     if request.closing():
         last["content"] += "\n\n" + request.closing()
     messages.append(last)
@@ -174,6 +188,8 @@ def parse_cited(text: str, numbers: dict[int, int], passages: dict[int, Passage]
         clean += text[pos:m.start()]
         marks.append((len(clean), _expand(re.sub(r"†[^】]*", "", m.group()))))
         pos = m.end()
+        if clean.endswith(".") and re.match(r"\.(?!\.)", text[pos:]):  # "1327.74 sq.m. [1]." needs one full stop
+            pos += 1
     clean += text[pos:]
     spans, offset = [], 0
     for line in clean.split("\n"):
@@ -254,8 +270,8 @@ class OpenAICompatProvider:
                 return ProviderError("busy", f"{who} is unavailable right now ({exc.status_code}).")
             return ProviderError("api_error", f"{who} returned an error ({exc.status_code}).")
         if isinstance(exc, openai.APIConnectionError) and self.preset is LOCAL:
-            return ProviderError("connection", "The answer model on this computer is not running. Start it with "
-                                               "`python -m app.llm serve` (start.bat does this).")
+            return ProviderError("connection", "The part of Sakshya that writes answers is not running. Start Sakshya "
+                                               "again, wait a minute, and ask once more.")
         if isinstance(exc, openai.APIConnectionError):
             return ProviderError("connection", f"Could not reach {self.preset.label}. Check the internet connection.")
         return ProviderError("api_error", f"{who} failed: {type(exc).__name__}")
@@ -292,7 +308,7 @@ class OpenAICompatProvider:
     async def stream(self, request: AnswerRequest) -> AsyncIterator[AnswerEvent]:
         if not self.configured():
             raise ProviderError("not_configured", SETUP_HINT)
-        messages, numbers = build_messages(request)
+        messages, numbers = build_messages(request, compact=self.preset is LOCAL)
         passages = {p.chunk_id: p for t in request.history for p in t.passages}
         passages.update({p.chunk_id: p for p in request.passages})
         text, finish, usage, served_model = "", None, {}, self.model
@@ -326,7 +342,8 @@ class OpenAICompatProvider:
                         continue
                     yield AnswerEvent("delta", text=piece)
         except openai.OpenAIError as exc:
-            log.warning("%s error: %s", self.preset.label, type(exc).__name__)
+            log.warning("%s error: %s%s", self.preset.label, type(exc).__name__, " (start it with python -m app.llm serve)"
+                        if self.preset is LOCAL and isinstance(exc, openai.APIConnectionError) else "")
             raise self._error(exc) from exc
         model_label = f"{served_model} via {self.preset.label}"
         if finish == "content_filter":

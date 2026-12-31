@@ -17,7 +17,7 @@ No person has checked these questions yet; 65 are marked `for_people` for that c
 
 ## What a person does
 
-1. `python -m app.bench import --sample` loads the 15% sample into `/annotate` as drafts; without `--sample`, all of them.
+1. `python -m app.bench import --sample` loads the 15% sample into `/annotate` as drafts (set `SAKSHYA_RESEARCH=on` for the backend and the frontend first, the page is off otherwise); without `--sample`, all of them.
 2. For each question, open the page and decide using the rules below. Correct the page or span, verify it, or delete it.
 3. The other team member then opens the second queue. The first annotation is hidden; do not discuss a question before both are done.
 4. `python -m app.bench stats` reports the agreement between the two of you (Cohen's κ on the page, token-F1 on the span).

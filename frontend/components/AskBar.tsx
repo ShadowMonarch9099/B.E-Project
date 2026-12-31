@@ -11,12 +11,14 @@ const MAX_CHARS = 1000;
 export default function AskBar({
   onAsk,
   busy,
+  onStop,
   disabled,
   llm,
   placeholder,
 }: {
   onAsk: (question: string) => Promise<boolean>;
   busy: boolean;
+  onStop: () => void;
   disabled?: boolean;
   llm?: LlmStatus;
   placeholder?: string;
@@ -66,26 +68,32 @@ export default function AskBar({
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
             }}
           />
-          <button type="submit" className="askbar__send" disabled={!trimmed || busy || disabled} aria-label="Ask">
-            {busy ? (
-              <span className="askbar__spinner" aria-hidden />
-            ) : (
+          {busy ? (
+            <button type="button" className="askbar__send" onClick={onStop} aria-label="Stop" title="Stop">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            </button>
+          ) : (
+            <button type="submit" className="askbar__send" disabled={!trimmed || disabled} aria-label="Ask" title="Ask">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M5 12h13M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-            )}
-          </button>
+            </button>
+          )}
         </div>
       </form>
       <p className="askbar__hint">
         {llm && !llm.configured ? (
-          <strong>No answer model is set up: questions are searched, but not answered (see the README).</strong>
+          <strong>Answers are not set up on this computer yet. You can still search for pages.</strong>
+        ) : !llm ? (
+          "Check important figures on the cited page."
         ) : details ? (
           answerNotice(llm)
         ) : (
-          llm?.local
-          ? `Every answer cites its page. ${answerNotice(llm)}`
-          : `Every answer cites its page. Your question, with the file’s name, opening lines and closest passages, goes to ${
+          llm?.local && !(llm.chain ?? []).some((p) => p.configured && !p.local)
+          ? "Your documents and questions stay on this computer. Check important figures on the cited page."
+          : `Check important figures on the cited page. Your question, with the file’s name, opening lines and closest passages, goes to ${
               (llm?.chain ?? []).filter((p) => p.configured).map((p) => p.provider).join(" or ") || llm?.provider || "the answer model"
             } to write it.`
         )}

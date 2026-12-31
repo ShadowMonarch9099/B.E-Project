@@ -7,7 +7,7 @@ import type { DetectionResult, DocSummary } from "@/lib/types";
 import DetectionFacts, { ScriptMixBar } from "./DetectionFacts";
 import PagesPanel from "./PagesPanel";
 
-// Technical details of one document (shown only with "Technical details" on): how it was
+// Technical details of one document (shown only in the research view, ?details=on): how it was
 // read, its language mix, the English index, the file analysis and every page's text.
 export default function DocDetails({ doc, onClose, onReindex }: { doc: DocSummary; onClose: () => void; onReindex: () => void }) {
   const [detection, setDetection] = useState<DetectionResult | null | undefined>(undefined);

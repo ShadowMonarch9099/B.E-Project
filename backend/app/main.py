@@ -42,7 +42,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Sakshya API", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Sakshya API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("SAKSHYA_CORS_ORIGINS", "http://localhost:3000").split(","),
@@ -52,7 +52,8 @@ app.add_middleware(
 app.include_router(documents.router)
 app.include_router(search.router)
 app.include_router(conversations.router)
-app.include_router(bench.router)
+if config.RESEARCH:  # writing test questions is for the team, not for users of the app
+    app.include_router(bench.router)
 
 
 @app.get("/api/health")

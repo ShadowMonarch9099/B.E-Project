@@ -75,13 +75,39 @@ if errorlevel 1 (
     start "Sakshya Local Model (8081)" /D "%ROOT%backend" cmd /k ".venv\Scripts\python.exe -m app.llm serve"
 )
 
-:: 4. Start Next.js frontend
-echo [4/4] Launching Frontend server (http://localhost:3000)...
-start "Sakshya Frontend (3000)" /D "%ROOT%frontend" cmd /k "npm run dev"
+:: 4. Start the web app: built once, and again after the code changes
+echo [4/4] Preparing the web app (http://localhost:3000)...
+cd /d "%ROOT%frontend"
+if not exist "node_modules" call npm ci
+set "VERSION_NOW="
+set "VERSION_BUILT="
+for /f %%c in ('git rev-parse HEAD 2^>nul') do set "VERSION_NOW=%%c"
+if exist ".next\built-from.txt" set /p VERSION_BUILT=<".next\built-from.txt"
+if exist ".next\BUILD_ID" if defined VERSION_NOW if "!VERSION_NOW!"=="!VERSION_BUILT!" goto ui_built
+echo       Building it, about half a minute...
+call npm run build
+if errorlevel 1 (
+    echo [ERROR] The web app could not be built. See the message above.
+    pause
+    exit /b 1
+)
+>".next\built-from.txt" echo !VERSION_NOW!
 
-echo.
-echo All services launched! Opening http://localhost:3000 in 4 seconds...
-ping -n 5 127.0.0.1 >nul
+:ui_built
+start "Sakshya Web App (3000)" /D "%ROOT%frontend" cmd /k "npm run start"
+cd /d "%ROOT%"
+
+echo Waiting for Sakshya to answer...
+set /a UI_TRIES=0
+
+:wait_ui
+curl -s -o nul -m 2 http://localhost:8000/api/health && curl -s -o nul -m 2 http://localhost:3000 && goto ui_ready
+ping -n 3 127.0.0.1 >nul
+set /a UI_TRIES+=1
+if !UI_TRIES! LSS 60 goto wait_ui
+echo [WARNING] Sakshya is taking longer than usual. The page will connect by itself when it is ready.
+
+:ui_ready
 start "" "http://localhost:3000"
-echo Done. Close the Backend/Frontend windows or run stop.bat to shut down.
+echo Sakshya is open in your browser. Run stop.bat to shut it down.
 exit /b 0

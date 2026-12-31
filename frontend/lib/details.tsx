@@ -1,33 +1,25 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
-// "Technical details": off for everyday use. On, the UI shows what the research needs to
-// see: file analysis, OCR figures, the router's reasoning, removed sentences, model names.
+// The research view: file analysis, OCR figures, the router's reasoning, removed sentences, model
+// names. Everyday users never see it. Open the app with ?details=on (or off); the browser remembers.
 const KEY = "sakshya.details";
 
-const DetailsContext = createContext<{ on: boolean; toggle: () => void }>({ on: false, toggle: () => {} });
+const DetailsContext = createContext<{ on: boolean }>({ on: false });
 
 export function DetailsProvider({ children }: { children: React.ReactNode }) {
   const [on, setOn] = useState(false);
   useEffect(() => {
     try {
+      const wanted = new URLSearchParams(window.location.search).get("details");
+      if (wanted === "on" || wanted === "off") window.localStorage.setItem(KEY, wanted === "on" ? "1" : "0");
       setOn(window.localStorage.getItem(KEY) === "1");
     } catch {
       /* storage blocked: stay off */
     }
   }, []);
-  const toggle = useCallback(() => {
-    setOn((v) => {
-      try {
-        window.localStorage.setItem(KEY, v ? "0" : "1");
-      } catch {
-        /* not remembered */
-      }
-      return !v;
-    });
-  }, []);
-  return <DetailsContext.Provider value={{ on, toggle }}>{children}</DetailsContext.Provider>;
+  return <DetailsContext.Provider value={{ on }}>{children}</DetailsContext.Provider>;
 }
 
 export function useDetails() {

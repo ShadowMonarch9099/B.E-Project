@@ -4,6 +4,7 @@ replaced by a scripted stream. The live smoke test runs only with a key and SAKS
 
 import asyncio
 import os
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -49,6 +50,23 @@ def test_passages_are_numbered_across_turns():
     assert "[1] (gharkul.pdf · p. 1)" in messages[1]["content"] and messages[2]["content"] == "Three lakh."
     assert "[3] (gharkul.pdf · p. 2)" in messages[3]["content"] and messages[3]["content"].endswith(
         "Question: And where do I apply?")
+
+
+def test_the_local_model_gets_earlier_turns_as_text_without_their_passages():
+    req = AnswerRequest("And where do I apply?", [P2], [Turn("What is the limit?", [P1, P2], "Three lakh.")],
+                        guidance="Be brief.")
+    messages, numbers = oc.build_messages(req, compact=True)
+    assert numbers == {1: 12} and len(messages) == 2  # one passage, and no reply without a marker to copy
+    text = messages[1]["content"]
+    assert "Question: What is the limit?\nAnswer: Three lakh." in text
+    assert text.index("[1] (") < text.index("Three lakh.") < text.index("Question: And where do I apply?") < text.index("Be brief.")
+    alone = replace(req, follow_up=False)
+    assert "Three lakh." not in oc.build_messages(alone, compact=True)[0][1]["content"]
+
+
+def test_an_abbreviation_before_the_marker_keeps_one_full_stop():
+    segs = oc.parse_cited("The area is 1327.74 sq.m. [1].", {1: 11}, {11: P1})
+    assert "".join(s.text for s in segs) == "The area is 1327.74 sq.m." and segs[0].citations
 
 
 def chunk(content=None, finish=None, usage=None, model="openai/gpt-oss-120b"):

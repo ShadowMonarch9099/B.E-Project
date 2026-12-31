@@ -307,3 +307,15 @@ def test_a_small_document_goes_to_the_model_whole(client, doc_id, fake):
     events = dict(ask(client, conv["id"], "Who won the cricket world cup in 2011?"))
     assert fake.requests and fake.requests[-1].question.startswith("Who won")
     assert "whole document" in events["retrieval"]["gate"]["reason"]
+
+
+def test_one_uncited_sentence_is_asked_for_again_unless_it_says_not_stated():
+    from app.answer.service import forgot_citations
+    from app.answer.verify import verify
+    from app.llm.base import Segment
+
+    def reply(text):
+        return verify([Segment(text, [])], {}, "and in villages?")
+
+    assert forgot_citations(reply("In rural areas each thali costs ₹35."), "followup")
+    assert not forgot_citations(reply("The documents provided do not say."), "followup")

@@ -225,7 +225,7 @@ def test_the_local_model_comes_first_and_needs_no_key(monkeypatch):
     assert oc.ChainProvider("local").configured()[0].name == "local" and len(oc.ChainProvider("local").providers) == 1
 
 
-def test_a_stopped_local_model_says_how_to_start_it(monkeypatch):
+def test_a_stopped_local_model_says_what_to_do(monkeypatch):
     import dataclasses
 
     from app.llm import openai_compat as oc
@@ -235,7 +235,7 @@ def test_a_stopped_local_model_says_how_to_start_it(monkeypatch):
     provider._client = oc.openai.AsyncOpenAI(api_key="local", base_url="http://127.0.0.1:9/v1", timeout=5, max_retries=0)
     assert asyncio.run(provider.complete("s", "u")) is None
     err = provider._error(oc.openai.APIConnectionError(request=None))
-    assert err.code == "connection" and "app.llm serve" in err.message
+    assert err.code == "connection" and "Start Sakshya again" in err.message
     assert dataclasses.is_dataclass(oc.LOCAL)
 
 

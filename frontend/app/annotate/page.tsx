@@ -1,9 +1,13 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import Annotator from "@/components/Annotator";
 
-export const metadata = { title: "Sakshya-Bench · Annotate" };
+export const generateMetadata = () => (process.env.SAKSHYA_RESEARCH === "on" ? { title: "Sakshya-Bench · Annotate" } : {});
+export const dynamic = "force-dynamic"; // the setting is read when the page is asked for
 
+// For the team that builds the test set, not for users: SAKSHYA_RESEARCH=on switches it on.
 export default function AnnotatePage() {
+  if (process.env.SAKSHYA_RESEARCH !== "on") notFound();
   return (
     <div className="page">
       <header className="site-header">

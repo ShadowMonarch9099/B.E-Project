@@ -72,13 +72,13 @@ export function isPending(doc: DocSummary): boolean {
 }
 
 export function statusText(doc: DocSummary): string {
-  if (doc.status === "queued") return "Waiting to be indexed…";
-  if (doc.status === "failed") return "Indexing failed";
-  if (doc.status === "indexed") return "Indexed";
+  if (doc.status === "queued") return "Waiting…";
+  if (doc.status === "failed") return "Could not be read";
+  if (doc.status === "indexed") return "Ready";
   const { done, total } = doc.progress;
-  if (total > 0 && (doc.stage === "reading" || doc.stage === "ocr")) return `Indexing… page ${done} of ${total}`;
-  if (total > 0 && doc.stage && doc.stage !== "preparing" && doc.stage !== "checking") return `Indexing… ${done} of ${total}`;
-  return "Indexing…";
+  if (total > 0 && (doc.stage === "reading" || doc.stage === "ocr")) return `Reading page ${Math.min(done + 1, total)} of ${total}`;
+  if (!doc.stage || doc.stage === "preparing" || doc.stage === "checking") return "Opening the file…";
+  return "Almost ready…";
 }
 
 export function stageText(doc: DocSummary): string | null {

@@ -1,5 +1,8 @@
 import type { Conversation, DocDetail, DocSummary, Health, PageText, UploadResult } from "./types";
 
+// The person using the app cannot see a server; tell them what they can do.
+export const UNREACHABLE = "Sakshya is not responding. Check that it is running, then try again.";
+
 async function readError(res: Response, fallback: string): Promise<Error> {
   const body = await res.json().catch(() => ({}));
   const detail = typeof body.detail === "string" ? body.detail : null;
@@ -11,7 +14,7 @@ async function getJson<T>(url: string, what: string): Promise<T> {
   try {
     res = await fetch(url, { cache: "no-store" });
   } catch {
-    throw new Error("Could not reach the backend. Is it running on port 8000?");
+    throw new Error(UNREACHABLE);
   }
   if (!res.ok) throw await readError(res, `Could not load ${what}`);
   return res.json();
@@ -50,7 +53,7 @@ export async function clearAllDocuments(): Promise<number> {
 
 export async function reindexDocument(id: string): Promise<DocSummary> {
   const res = await fetch(`/api/documents/${id}/reindex`, { method: "POST" });
-  if (!res.ok) throw await readError(res, "Could not re-index the document");
+  if (!res.ok) throw await readError(res, "Could not read the document again");
   return res.json();
 }
 
@@ -64,13 +67,13 @@ export function uploadDocument(file: File, onProgress: (fraction: number) => voi
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };
-    xhr.onerror = () => reject(new Error("Could not reach the backend. Is it running on port 8000?"));
+    xhr.onerror = () => reject(new Error(UNREACHABLE));
     xhr.onload = () => {
       let body: Record<string, unknown> = {};
       try {
         body = JSON.parse(xhr.responseText);
       } catch {
-        return reject(new Error(`The server returned an unreadable response (${xhr.status}).`));
+        return reject(new Error("The file could not be added. Try again."));
       }
       if (xhr.status === 422 && body.detection) {
         return resolve({ kind: "rejected", detail: String(body.detail), detection: body.detection as never });
@@ -106,7 +109,7 @@ export async function createConversation(docId: string | null): Promise<Conversa
       body: JSON.stringify({ doc_id: docId }),
     });
   } catch {
-    throw new Error("Could not reach the backend. Is it running on port 8000?");
+    throw new Error(UNREACHABLE);
   }
   if (!res.ok) throw await readError(res, "Could not start a conversation");
   return res.json();
@@ -139,7 +142,7 @@ export async function askQuestion(conversationId: string, question: string, { on
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") return;
-    throw new Error("Could not reach the backend. Is it running on port 8000?");
+    throw new Error(UNREACHABLE);
   }
   if (!res.ok || !res.body) throw await readError(res, "Could not ask the question");
 
@@ -147,7 +150,14 @@ export async function askQuestion(conversationId: string, question: string, { on
   const decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
-    const { value, done } = await reader.read();
+    let part: ReadableStreamReadResult<Uint8Array>;
+    try {
+      part = await reader.read();
+    } catch (e) {
+      if (signal?.aborted) return; // stopped by the user
+      throw new Error("The connection was lost before the answer was finished. Ask again.", { cause: e });
+    }
+    const { value, done } = part;
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     let cut: number;

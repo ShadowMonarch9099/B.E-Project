@@ -49,3 +49,6 @@ MODEL_DIR = Path(os.environ.get("SAKSHYA_MODEL_DIR", DATA_DIR / "models")).resol
 
 # Ingestion
 OCR_WORKERS = _int("SAKSHYA_OCR_WORKERS", 4)
+
+# The question-writing tool for the test set (/annotate and /api/bench). Off in the app that people use.
+RESEARCH = os.environ.get("SAKSHYA_RESEARCH", "off").strip().lower() == "on"

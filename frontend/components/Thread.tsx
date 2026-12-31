@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDetails } from "@/lib/details";
 import { LANG_NAME, percent } from "@/lib/format";
 import type { AbstainPayload, AnswerPayload, ChatMessage, Citation, ErrorPayload, NearestPage, Understanding } from "@/lib/types";
+import { Thinking } from "./Waiting";
 import WhyRoute from "./WhyRoute";
 
 export type OpenCitation = (c: Citation) => void;
@@ -12,6 +13,7 @@ export interface PendingAnswer {
   question: string;
   stage: "retrieving" | "understanding" | "rephrasing" | "answering";
   text: string;
+  pages: number[]; // the pages the answer is being written from, once they are known
   showQuestion: boolean; // false once the server has stored (and returned) the question
 }
 
@@ -22,13 +24,6 @@ function chipKey(c: Citation): string {
 function chipLabel(c: Citation): string {
   return c.label ?? (c.anchor === "paragraph" ? `¶ ${c.para_idx + 1}` : `p. ${c.page_no}`);
 }
-
-const STAGE: Record<PendingAnswer["stage"], string> = {
-  retrieving: "Searching the pages…",
-  understanding: "Connecting this to your last question…",
-  rephrasing: "Not a clear match yet. Trying other wordings…",
-  answering: "Writing a cited answer…",
-};
 
 /** Questions the user can ask with one click. */
 export function Suggestions({ items, onAsk, label }: { items: string[]; onAsk: (q: string) => void; label: string }) {
@@ -138,6 +133,43 @@ function fidelityNote(payload: AnswerPayload): string | null {
     `${f.repair.includes("transliterated") ? `, in ${script}` : ""} (${f.repair_model ?? "machine translation"}).`;
 }
 
+/** The model's own page references ("[2]"), which become page labels once the answer is complete. */
+function withoutMarkers(text: string): string {
+  return text.replace(/\s*(?:\[[\d,;\s–-]+\]|【[^】]*】)/g, "").replace(/\s*[[【][^\]】]{0,12}$/, "");
+}
+
+/** The answer with its pages written out, so it still says where it comes from when pasted elsewhere. */
+function answerAsText(parts: { text: string; devanagari: string | null; citations: Citation[] }[], devanagari: boolean): string {
+  return parts
+    .map((x) => {
+      const where = [...new Set(x.citations.map((c) => `${c.filename}, ${chipLabel(c)}`))].join("; ");
+      return ((devanagari && x.devanagari) || x.text) + (where ? ` [${where}]` : "");
+    })
+    .join("\n");
+}
+
+function CopyButton({ text }: { text: () => string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const t = setTimeout(() => setState("idle"), 2000);
+    return () => clearTimeout(t);
+  }, [state]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text());
+      setState("copied");
+    } catch {
+      setState("failed"); // the browser allows copying only on https or localhost
+    }
+  };
+  return (
+    <button type="button" className="btn-text" onClick={copy} aria-live="polite">
+      {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : "Copy"}
+    </button>
+  );
+}
+
 function Answer({ payload, onOpen, showFile }: { payload: AnswerPayload; onOpen: OpenCitation; showFile?: boolean }) {
   const [devanagari, setDevanagari] = useState(false);
   // Answers stored before verification existed have segments instead of sentences.
@@ -164,16 +196,19 @@ function Answer({ payload, onOpen, showFile }: { payload: AnswerPayload; onOpen:
         ))}
       </p>
       {payload.checking && (
-        <p className="msg-note" role="status">
-          Checking each sentence against its page…
+        <p className="msg-note shimmer" role="status">
+          Checking each sentence against its page
         </p>
       )}
       {payload.unchecked && <p className="msg-note">The sentences were not checked against their pages. Compare them before you use them.</p>}
-      {hasDeva && (
-        <button type="button" className="btn-text answer-toggle" aria-pressed={devanagari} onClick={() => setDevanagari((d) => !d)}>
-          {devanagari ? "Show as typed (Latin)" : "Show in Devanagari"}
-        </button>
-      )}
+      <div className="answer-tools">
+        <CopyButton text={() => answerAsText(parts, devanagari)} />
+        {hasDeva && (
+          <button type="button" className="btn-text" aria-pressed={devanagari} onClick={() => setDevanagari((d) => !d)}>
+            {devanagari ? "Show in English letters" : "Show in Devanagari"}
+          </button>
+        )}
+      </div>
       {details && note && <p className="msg-note">{note}</p>}
       {payload.status === "cut_short" && <p className="msg-note">The answer was cut short before it finished.</p>}
       {details && (payload.verification?.numbers_fixed?.length ?? 0) > 0 && (
@@ -296,6 +331,7 @@ export default function Thread({
   messages,
   pending,
   error,
+  stopped,
   onOpen,
   onRetry,
   onAskAll,
@@ -304,6 +340,7 @@ export default function Thread({
   messages: ChatMessage[];
   pending: PendingAnswer | null;
   error: string | null;
+  stopped: boolean;
   onOpen: OpenCitation;
   onRetry: (question: string) => void;
   onAskAll?: (question: string) => void; // set when one of several documents is searched
@@ -344,22 +381,20 @@ export default function Thread({
             <div className="msg msg--assistant msg--streaming" aria-busy="true">
               {pending.text ? (
                 <p className="answer-text">
-                  {pending.text}
+                  {withoutMarkers(pending.text)}
                   <span className="caret" aria-hidden />
                 </p>
               ) : (
-                <p className="typing">
-                  <span className="typing__dots" aria-hidden>
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  {STAGE[pending.stage]}
-                </p>
+                <Thinking pending={pending} allDocuments={allDocuments} />
               )}
             </div>
           </li>
         </>
+      )}
+      {(stopped || messages.at(-1)?.role === "user") && !pending && !error && (
+        <li className="thread__item">
+          <p className="msg-note">{stopped ? "You stopped this answer." : "This question was not answered. Ask it again."}</p>
+        </li>
       )}
       {error && (
         <li className="thread__item thread__item--assistant">

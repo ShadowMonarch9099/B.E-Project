@@ -5,11 +5,11 @@ import { formatBytes, isPending, percent, statusText } from "@/lib/format";
 import { useDetails } from "@/lib/details";
 import type { DocSummary, UploadItem } from "@/lib/types";
 import ResultCard from "./ResultCard";
+import { ScanningSheet } from "./Waiting";
 
 // The left sidebar: add documents, see them being read, pick the one to ask about.
 export default function Library({
   docs,
-  loading,
   uploads,
   selectedId,
   allSelected,
@@ -25,7 +25,6 @@ export default function Library({
   onClearAll,
 }: {
   docs: DocSummary[];
-  loading: boolean;
   uploads: UploadItem[];
   selectedId: string | null;
   allSelected: boolean;
@@ -40,6 +39,7 @@ export default function Library({
   onDismissUpload: (id: string) => void;
   onClearAll: () => void;
 }) {
+  const { on: details } = useDetails();
   const [filter, setFilter] = useState("");
   const shown = filter.trim()
     ? docs.filter((d) => d.filename.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -48,9 +48,8 @@ export default function Library({
   const ready = docs.filter((d) => d.status === "indexed").length;
 
   return (
-    <aside className="library" aria-label="Your documents">
+    <aside className="library" id="library" aria-label="Your documents">
       <Dropzone compact maxFileMb={maxFileMb} onFiles={onFiles} />
-      {loading && <p className="library__none">Loading your documents…</p>}
 
       {docs.length + uploads.length > 0 && (
         <div className="library__head">
@@ -59,7 +58,7 @@ export default function Library({
           </h2>
           {docs.length > 0 && (
             <button type="button" className="btn-text btn-text--danger" onClick={onClearAll}>
-              Clear all
+              Delete all
             </button>
           )}
         </div>
@@ -93,7 +92,7 @@ export default function Library({
       <ol className="doclist">
         {uploads.map((u) => (
           <li key={u.id}>
-            {u.state === "rejected" ? (
+            {u.state === "rejected" && details ? (
               <div className="docrow docrow--static">
                 <ResultCard result={u.detection} onDismiss={() => onDismissUpload(u.id)} />
               </div>
@@ -158,6 +157,7 @@ export function Dropzone({
         id={inputId}
         type="file"
         multiple
+        accept=".pdf,.docx,image/*"
         className="visually-hidden"
         onChange={(e) => {
           onFiles(e.target.files);
@@ -178,7 +178,7 @@ export function Dropzone({
           {compact ? "Drop files or " : "or "}
           <span className="link-like">browse</span>
         </span>
-        {!compact && <span className="dropzone__hint">PDF, DOCX or scanned images · up to {maxFileMb} MB each</span>}
+        {!compact && <span className="dropzone__hint">PDF, Word (.docx) or images · up to {maxFileMb} MB each</span>}
       </span>
     </label>
   );
@@ -210,7 +210,7 @@ function DocRow({
     ? [doc.anchor === "paragraph" ? "Word document" : doc.page_count ? `${doc.page_count} ${doc.page_count === 1 ? "page" : "pages"}` : null,
        scanned ? "scanned" : null].filter(Boolean).join(" · ")
     : doc.status === "failed"
-      ? "Could not be read"
+      ? "Could not be read. Delete it and try again"
       : statusText(doc);
   return (
     <div className={`docrow${selected ? " docrow--selected" : ""}${doc.status === "failed" ? " docrow--failed" : ""}`}>
@@ -222,9 +222,13 @@ function DocRow({
         aria-pressed={selected}
         title={doc.status === "failed" && doc.error ? doc.error : doc.filename}
       >
-        <span className={`stamp docrow__stamp${pending ? " stamp--ghost" : ""}`} aria-hidden>
-          {pending ? "···" : doc.stamp}
-        </span>
+        {pending ? (
+          <ScanningSheet small />
+        ) : (
+          <span className="stamp docrow__stamp" aria-hidden>
+            {doc.status === "failed" ? "!" : doc.stamp}
+          </span>
+        )}
         <span className="docrow__text">
           <span className="docrow__name">{doc.filename}</span>
           <span className="docrow__meta">{meta}</span>
@@ -272,12 +276,17 @@ function DocRow({
 }
 
 function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => void }) {
+  const failed = item.state === "error" || item.state === "rejected";
   return (
     <div className="docrow docrow--static">
       <div className="docrow__main">
-        <span className="stamp stamp--ghost docrow__stamp" aria-hidden>
-          {item.state === "error" ? "!" : "···"}
-        </span>
+        {failed ? (
+          <span className="stamp docrow__stamp" aria-hidden>
+            !
+          </span>
+        ) : (
+          <ScanningSheet small />
+        )}
         <span className="docrow__text">
           <span className="docrow__name" title={item.name}>
             {item.name}
@@ -287,11 +296,12 @@ function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => voi
             {item.state === "uploading" && `Uploading ${percent(item.progress)}`}
             {item.state === "analysing" && "Checking the file…"}
             {item.state === "error" && <span className="error">{item.message}</span>}
-            {item.state !== "error" && ` · ${formatBytes(item.size)}`}
+            {item.state === "rejected" && <span className="error">Not supported. Add a PDF, a Word file (.docx) or an image.</span>}
+            {!failed && ` · ${formatBytes(item.size)}`}
           </span>
         </span>
       </div>
-      {item.state === "error" && (
+      {failed && (
         <span className="docrow__actions docrow__actions--always">
           <button type="button" className="icon-btn" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
             ×

@@ -429,8 +429,8 @@ Slide-by-slide changes to turn `BE_RAG_Review1_Redesigned.pptx` into the Review 
 
 1. **Done 2026-12-31.** Papers re-downloaded and §12.1 checked against them. Paper 1's PDF is still missing from the folder.
 2. **Illustrative numbers.** The example amounts and scores in `docs/sakshya.html` stay illustrative. Quote `docs/results/` instead.
-3. **Done 2026-12-31.** Final deck: `Sakshya_Review3_Final.pptx`.
-4. **Done 2026-12-31.** Synopsis: `Sakshya_Synopsis_Dec2026`. Report and paper draft: `Sakshya_Project_Report`, `Sakshya_Paper_Draft`.
+3. **Done 2026-12-31.** Final deck: `docs/submission/Sakshya_Review3_Final.pptx`.
+4. **Done 2026-12-31.** Synopsis: `docs/submission/Sakshya_Synopsis_Dec2026`. Report and paper draft: `docs/submission/Sakshya_Project_Report`, `docs/submission/Sakshya_Paper_Draft`.
 5. **Add collaborators** (teammate and guide) to the GitHub repository.
 6. **Built by AI, still to be verified by people.** Check the 65 questions listed under `for_people` first (see `docs/annotation_guideline.md`), then fill in the answer rating sheet for correctness and fluency.
 7. **Done 2026-12-31.** Document gaps filled: 79 documents in the manifest.
@@ -558,3 +558,16 @@ N4's promise is unchanged: every sentence shown needs a citation, and every figu
 **Answer first.** The answer is shown as soon as its citations and figures are checked; the slower check for doubtful sentences follows.
 
 **Tried and dropped.** Extra instructions for the model, fewer passages, only the closest lines of each passage, and a softer threshold for near misses. None helped, so none is in the app.
+
+### 2026-12-31 · From prototype to product
+
+**The screen** now shows only what a person asking questions needs. The research features are hidden, not removed: `?details=on` opens the research view, and the question-writing tool (`/annotate`, `/api/bench`) needs `SAKSHYA_RESEARCH=on`. Deleting asks in the app itself. Phones get a sliding document list.
+
+**Waiting.** Documents show the page being read. Answers show the search, then the pages being read, then the text as it is written, with a button to stop.
+
+**Three faults found by repeating the demo questions in the built app, and fixed:**
+- The built web app compressed the answer stream, so every word arrived at the end. `npm run dev`, which we had always used, hid this. The stream now forbids it.
+- The right answer to "and in villages?" was withheld. Earlier answers were sent to the local model without page numbers, and it copied that style. It now gets earlier questions and answers as plain text, only when the question is a follow-up. This also spares it from reading the earlier pages again.
+- A single sentence without a page number was treated as a refusal. It is now asked for once more, unless it says that the documents do not state the answer.
+
+**Files.** The report, synopsis, paper and deck are in `docs/submission/`, older documents in `docs/archive/`, and the technical description in `docs/technical.md`. `start.bat` runs the built web app.

@@ -1,19 +1,22 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { clearAllDocuments, deleteDocument, getHealth, listDocuments, reindexDocument, uploadDocument } from "@/lib/api";
 import { useDetails, useMedia } from "@/lib/details";
 import { isPending } from "@/lib/format";
 import { createLimiter } from "@/lib/limit";
 import type { Citation, DocSummary, Health, UploadItem } from "@/lib/types";
 import Chat from "./Chat";
+import ConfirmDialog, { type Confirm } from "./ConfirmDialog";
 import DocDetails from "./DocDetails";
 import Library, { Dropzone } from "./Library";
 import PdfViewer, { type ViewerTarget } from "./PdfViewer";
+import { ReadingDocuments, ScanningSheet } from "./Waiting";
 
 const DEFAULT_LIMITS = { max_file_mb: 200, max_files: 20 };
 const POLL_MS = 1500;
+const RETRY_MS = 5000; // while the server does not answer
+const NOTICE_MS = 8000;
 
 // Large files are held in memory while the backend reads them, so upload two at a time.
 const uploadSlot = createLimiter(2);
@@ -21,8 +24,10 @@ const uploadSlot = createLimiter(2);
 // The app: documents on the left, the conversation in the middle, the cited page on the
 // right (on narrower screens the page opens over the conversation).
 export default function Workspace() {
-  const { on: details, toggle: toggleDetails } = useDetails();
+  const { on: details } = useDetails();
   const wide = useMedia("(min-width: 1180px)");
+  const [drawer, setDrawer] = useState(false); // the document list on a phone
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [offline, setOffline] = useState(false);
   const [docs, setDocs] = useState<DocSummary[] | null>(null);
@@ -36,9 +41,16 @@ export default function Workspace() {
   const [viewer, setViewer] = useState<ViewerTarget | null>(null);
   const [detailsDoc, setDetailsDoc] = useState<DocSummary | null>(null);
 
+  const readingRef = useRef(new Set<string>()); // documents still being read at the last look
+
   const refresh = useCallback(async () => {
     try {
-      setDocs(await listDocuments());
+      const next = await listDocuments();
+      const reading = readingRef.current;
+      const ready = next.filter((d) => d.status === "indexed" && reading.has(d.id));
+      readingRef.current = new Set(next.filter((d) => d.status === "queued" || d.status === "processing").map((d) => d.id));
+      if (ready.length) setNotice(ready.length === 1 ? `“${ready[0].filename}” is ready. Pick it to ask about it.` : `${ready.length} documents are ready.`);
+      setDocs(next);
       setListError(null);
     } catch (e) {
       setListError((e as Error).message);
@@ -46,17 +58,40 @@ export default function Workspace() {
   }, []);
 
   useEffect(() => {
-    getHealth()
-      .then((h) => setHealth(h))
-      .catch(() => setOffline(true));
-    refresh();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const connect = async () => {
+      try {
+        const h = await getHealth();
+        if (!live) return;
+        setHealth(h);
+        setOffline(false);
+        if (h.database.available) return refresh();
+      } catch {
+        if (!live) return;
+        setOffline(true);
+      }
+      timer = setTimeout(connect, RETRY_MS); // it may only be starting; come back without a reload
+    };
+    refresh(); // do not wait for the health check, which is slow while the models load
+    connect();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   // Ask again while the models load, so "Ready" means that a question is answered at full speed.
   const loadingModels = health?.models ? !health.models.done : false;
   useEffect(() => {
     if (!loadingModels) return;
-    const t = setTimeout(() => getHealth().then(setHealth).catch(() => setOffline(true)), POLL_MS);
+    const t = setTimeout(() => getHealth().then(setHealth).catch(() => setHealth((h) => (h ? { ...h } : h))), POLL_MS);
     return () => clearTimeout(t);
   }, [loadingModels, health]);
 
@@ -129,11 +164,16 @@ export default function Workspace() {
   };
 
   const remove = (doc: DocSummary) =>
-    withBusy(doc.id, async () => {
-      if (!window.confirm(`Delete “${doc.filename}” and its conversations?`)) return;
-      await deleteDocument(doc.id);
-      setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id));
-      if (viewer?.docId === doc.id) setViewer(null);
+    setConfirm({
+      title: "Delete this document?",
+      body: `“${doc.filename}” and its conversations will be removed. This cannot be undone.`,
+      action: "Delete",
+      onConfirm: () =>
+        withBusy(doc.id, async () => {
+          await deleteDocument(doc.id);
+          setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id));
+          setViewer((v) => (v?.docId === doc.id ? null : v));
+        }),
     });
 
   const reindex = (doc: DocSummary) =>
@@ -143,9 +183,18 @@ export default function Workspace() {
       setDetailsDoc(null);
     });
 
-  const clearAll = async () => {
+  const clearAll = () => {
     const n = docs?.length ?? 0;
-    if (!n || !window.confirm(`Delete all ${n} documents and their conversations? This cannot be undone.`)) return;
+    if (!n) return;
+    setConfirm({
+      title: n === 1 ? "Delete your document?" : `Delete all ${n} documents?`,
+      body: "Every document and conversation will be removed. This cannot be undone.",
+      action: n === 1 ? "Delete" : "Delete all",
+      onConfirm: deleteEverything,
+    });
+  };
+
+  const deleteEverything = async () => {
     try {
       await clearAllDocuments();
       setDocs([]);
@@ -179,24 +228,16 @@ export default function Workspace() {
   const indexed = all.filter((d) => d.status === "indexed");
   const selected = indexed.find((d) => d.id === selectedId) ?? indexed[0] ?? null;
   const searchAll = askAll && indexed.length > 1;
+  // Stay with the document on screen when another one becomes ready.
+  const shownId = selected?.id ?? null;
+  useEffect(() => {
+    setSelectedId(shownId);
+  }, [shownId]);
   const empty = docs !== null && all.length === 0 && uploads.length === 0;
   const dbDown = health ? !health.database.available : false;
 
-  const status = offline
-    ? { text: "Offline", tone: "off", title: "The backend is not reachable on port 8000." }
-    : !health
-      ? { text: "Connecting…", tone: "", title: "" }
-      : dbDown
-        ? { text: "Database offline", tone: "off", title: "Start it with: docker compose up -d db" }
-        : {
-            text: loadingModels ? "Loading models…" : "Ready",
-            tone: loadingModels ? "" : "on",
-            title: [
-              `${health.detector.name} ${health.detector.version}`,
-              health.ocr.available ? `OCR: ${health.ocr.engine} ${health.ocr.version} (${health.ocr.languages.join("+")})` : "OCR unavailable",
-              "Database connected",
-            ].join(" · "),
-          };
+  const connecting = docs === null && !offline && !dbDown && !listError;
+  const closeDrawer = () => setDrawer(false);
 
   return (
     <div className="app">
@@ -207,33 +248,33 @@ export default function Workspace() {
             साक्ष्य
           </span>
         </div>
-        <nav className="app__nav">
-          <span className={`status status--${status.tone}`} title={status.title} role="status">
-            <span className={`dot ${status.tone === "on" ? "dot--on" : status.tone === "off" ? "dot--off" : ""}`} aria-hidden />
-            {status.text}
-            {details && health && status.tone === "on" && <span className="status__more"> · {status.title}</span>}
-          </span>
-          <label className="switch" title="Show how documents were read and how each answer was found">
-            <input type="checkbox" checked={details} onChange={toggleDetails} />
-            <span className="switch__track" aria-hidden />
-            Technical details
-          </label>
-          <Link className="btn-text" href="/annotate">
-            Sakshya-Bench
-          </Link>
-        </nav>
+        <div className="app__side">
+          {loadingModels && !offline && (
+            <span className="status" role="status" title="The first answers may take longer until this is done">
+              <span className="status__spin" aria-hidden />
+              Getting ready…
+            </span>
+          )}
+          {!empty && !connecting && (
+            <button type="button" className="btn app__menu" aria-expanded={drawer} aria-controls="library" onClick={() => setDrawer((d) => !d)}>
+              {drawer ? "Close" : "Documents"}
+            </button>
+          )}
+        </div>
       </header>
 
-      {(notice || (listError && !dbDown) || dbDown) && (
-        <div className="app__notices">
-          {dbDown && (
+      {(offline || dbDown || listError || notice) && (
+        <div className="app__notices" role="status">
+          {offline || dbDown || listError ? (
             <p className="notice notice--warn">
-              Documents cannot be stored because the database is not reachable. Start it with{" "}
-              <code>docker compose up -d db</code> and restart the backend.
+              {offline
+                ? "Sakshya is not responding. Trying to reconnect…"
+                : dbDown
+                  ? "Your documents are not available right now. Trying again…"
+                  : listError}
+              {details && dbDown && <code>docker compose up -d db</code>}
             </p>
-          )}
-          {listError && !dbDown && <p className="notice notice--warn">{listError}</p>}
-          {notice && (
+          ) : (
             <p className="notice">
               {notice}
               <button type="button" className="btn-text notice__close" onClick={() => setNotice(null)} aria-label="Dismiss">
@@ -244,29 +285,35 @@ export default function Workspace() {
         </div>
       )}
 
-      {empty ? (
+      {docs === null ? (
+        <main className="fullpage" role="status">
+          <ScanningSheet />
+          <p>{connecting ? "Opening your documents…" : "Waiting for Sakshya…"}</p>
+        </main>
+      ) : empty ? (
         <main className="welcome">
-          <p className="eyebrow">English · हिंदी · मराठी · PDF, Word and scans</p>
+          <p className="eyebrow">English · हिंदी · मराठी</p>
           <h1>
             Ask your documents. <span className="nowrap">Check the page.</span>
           </h1>
           <p className="lede">
-            Add your files. Sakshya reads every page, including old scans, and every answer points to the page it
-            comes from.
+            Add a PDF, a Word file or a scan and ask about it in your own words. Every answer shows the page it comes
+            from.
           </p>
           <Dropzone compact={false} maxFileMb={limits.max_file_mb} onFiles={handleFiles} />
         </main>
       ) : (
-        <main className={`shell${wide ? " shell--wide" : ""}`}>
+        <main className={`shell${wide ? " shell--wide" : ""}${drawer ? " shell--drawer" : ""}`}>
+          <div className="shell__backdrop" onClick={closeDrawer} aria-hidden />
           <Library
             docs={all}
-            loading={docs === null}
             uploads={uploads}
             selectedId={searchAll ? null : (selected?.id ?? null)}
             allSelected={searchAll}
             onSelectAll={() => {
               setAskAll(true);
               setViewer(null);
+              closeDrawer();
             }}
             busy={busy}
             maxFileMb={limits.max_file_mb}
@@ -275,8 +322,12 @@ export default function Workspace() {
               setSelectedId(d.id);
               if (viewer?.docId !== d.id) setViewer(null); // not another document's page beside this one
               setAskAll(false);
+              closeDrawer();
             }}
-            onOpen={openDocument}
+            onOpen={(d) => {
+              openDocument(d);
+              closeDrawer();
+            }}
             onDelete={remove}
             onDetails={setDetailsDoc}
             onDismissUpload={(id) => setUpload(id, null)}
@@ -299,10 +350,7 @@ export default function Workspace() {
             />
           ) : (
             <section className="conversation conversation--waiting">
-              <div className="conversation__empty">
-                <p className="conversation__lead">Reading your documents…</p>
-                <p>You can ask questions as soon as a document is ready. Scanned pages take longer.</p>
-              </div>
+              <ReadingDocuments docs={all} uploading={uploads.some((u) => u.state !== "error" && u.state !== "rejected")} />
             </section>
           )}
           {wide && (
@@ -324,6 +372,7 @@ export default function Workspace() {
       )}
 
       {viewer && !wide && <PdfViewer target={viewer} onClose={() => setViewer(null)} />}
+      {confirm && <ConfirmDialog ask={confirm} onClose={() => setConfirm(null)} />}
       {detailsDoc && <DocDetails doc={detailsDoc} onClose={() => setDetailsDoc(null)} onReindex={() => reindex(detailsDoc)} />}
     </div>
   );

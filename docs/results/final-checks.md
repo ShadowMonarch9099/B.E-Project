@@ -26,6 +26,7 @@
 - An AI assistant wrote the uploaded files and the questions of checks 1 to 3. The questions of checks 4 and 5 come from Sakshya-Bench, which AI models wrote and no person has verified.
 - This is the second use of the test split (the first is [answers.md](answers.md)). The repair for check 5 was made after seeing its two misses, and the repeat uses the same 22 questions, so it shows that the repair works, not how it does on new questions.
 - Outside access was blocked for the app only; the laptop stayed connected.
+- Later the same day, how follow-up questions are sent to the model and when it is asked again for a missing page number were changed ([decision log](../Review2_Plan.md)). Check 5 was repeated on the final code: 22 of 22. Checks 1 to 4 were not repeated.
 
 ```
 python -m eval.language_check
