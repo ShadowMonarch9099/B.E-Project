@@ -1,13 +1,12 @@
 """Answer providers. SAKSHYA_LLM_PROVIDER picks one:
 
-- "auto" (default): the OpenAI-compatible chain (Groq, OpenRouter, NVIDIA NIM, in the order
+- "local" (default since 2026-12-31): the model on this computer; no question or passage is sent to an API;
+- "auto": the local model unless SAKSHYA_LOCAL_LLM=off, then the OpenAI-compatible chain (Groq, OpenRouter, NVIDIA NIM, in the order
   SAKSHYA_LLM_ORDER) when any of their keys is set; otherwise Claude if ANTHROPIC_API_KEY is set;
   otherwise the chain, which explains how to add a key.
-- "chain", or one of "local" / "groq" / "openrouter" / "nvidia" alone ("local": nothing leaves the
-  machine; also set SAKSHYA_LOCAL_LLM=on);
+- "chain", or one of "groq" / "openrouter" / "nvidia" alone;
 - "anthropic": the Claude API with its citations feature;
 - "fake": the scripted provider used by the tests.
-With SAKSHYA_LOCAL_LLM=on the chain starts with the model on this computer (plan section 7.3).
 """
 
 import os
@@ -18,7 +17,7 @@ from .base import AnswerProvider
 
 @lru_cache(maxsize=1)
 def get_provider() -> AnswerProvider:
-    name = os.environ.get("SAKSHYA_LLM_PROVIDER", "auto")
+    name = os.environ.get("SAKSHYA_LLM_PROVIDER", "local")
     if name == "auto":
         from .anthropic_provider import key_configured
         from .openai_compat import PRESETS, local_on

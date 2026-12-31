@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askQuestion, createConversation, getSuggestions, latestConversation } from "@/lib/api";
-import type { ChatMessage, Conversation, DocSummary, LlmStatus } from "@/lib/types";
+import type { AnswerPayload, ChatMessage, Conversation, DocSummary, LlmStatus } from "@/lib/types";
 import AskBar from "./AskBar";
 import Thread, { Suggestions, type OpenCitation, type PendingAnswer } from "./Thread";
 
 // The conversation about the selected document, or about all of them (doc null): its latest
 // thread, then the ask bar. Questions to start from come from the text of the document.
+/** An answer whose sentence check never arrived (the page or the server was closed) says so. */
+function settleCheck(m: ChatMessage): ChatMessage {
+  const p = m.payload as Partial<AnswerPayload>;
+  return p?.checking ? ({ ...m, payload: { ...p, checking: false, unchecked: true } } as ChatMessage) : m;
+}
+
 export default function Chat({
   doc,
   docCount,
@@ -33,6 +39,7 @@ export default function Chat({
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const runRef = useRef(0);
   const docId = doc?.id ?? null;
   const [starters, setStarters] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -47,7 +54,7 @@ export default function Chat({
       .then((c) => {
         if (!live) return;
         setConv(c);
-        setMessages(c?.messages ?? []);
+        setMessages((c?.messages ?? []).map(settleCheck));
       })
       .catch((e: Error) => live && setError(e.message))
       .finally(() => live && setLoaded(true));
@@ -77,6 +84,7 @@ export default function Chat({
   const ask = useCallback(
     async (question: string) => {
       if (pending) return false;
+      const run = ++runRef.current; // the check of an earlier answer may still be arriving
       setError(null);
       setPending({ question, stage: "retrieving", text: "", showQuestion: true });
       try {
@@ -98,6 +106,9 @@ export default function Chat({
             } else if (event === "answer") {
               setMessages((prev) => [...prev, data as unknown as ChatMessage]);
               setPending(null);
+            } else if (event === "checked") {
+              const { id, payload } = data as unknown as { id: number; payload: Partial<AnswerPayload> };
+              setMessages((prev) => prev.map((m) => (m.id === id ? ({ ...m, payload: { ...m.payload, ...payload, unchecked: false } } as ChatMessage) : m)));
             } else if (event === "error") {
               setError(String(data.message ?? "Something went wrong."));
               setPending(null);
@@ -105,10 +116,13 @@ export default function Chat({
           },
         });
       } catch (e) {
-        setError((e as Error).message);
+        if (run === runRef.current) setError((e as Error).message);
       } finally {
-        setPending(null);
-        abortRef.current = null;
+        setMessages((prev) => prev.map(settleCheck)); // the stream has ended, with or without the marks
+        if (run === runRef.current) {
+          setPending(null);
+          abortRef.current = null;
+        }
       }
       return true;
     },

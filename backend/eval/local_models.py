@@ -27,27 +27,30 @@ REQUESTS = RESULTS / "local-requests.json"
 PORT = 8082
 
 
-def prepare(questions_file: str, n: int, seed: int = 11) -> None:
-    from app.answer.service import passage_for
+def prepare(questions_file: str, n: int, seed: int = 11, split: str = "dev", out: str | None = None) -> None:
+    from app.answer.service import passage_for, passages_for
     from app.answer.fidelity import language_instruction
     from app.retrieval.hybrid import retrieve
 
     docs = data.documents()
-    pool = data.load_questions(questions_file, "dev")
+    pool = data.load_questions(questions_file, split)
     random.Random(seed).shuffle(pool)
     groups: dict[str, list] = {}  # even over the ways of asking; about one in six has no answer
     for q in pool:
         groups.setdefault("none" if not q["answerable"] else q["lang"] + ("-latn" if q["slice"] == "romanized" else ""), []).append(q)
     quota = {g: max(1, round(n * (0.16 if g == "none" else 0.84 / (len(groups) - 1)))) for g in groups}
     chosen = [q for g, qs in groups.items() for q in qs[:quota[g]]]
-    out = []
+    if n >= len(pool):
+        chosen = pool
+    path, out = Path(out) if out else REQUESTS, []
     for q in chosen:
         r = retrieve(q["question"], [docs[q["sha256"]]["doc_id"]], tau=0.0)
         out.append({**{k: q[k] for k in ("id", "question", "lang", "slice", "answerable", "script")},
                     "gold": sorted(list(p) for p in data.gold_pages(q, docs)), "answer_language": language_instruction(r.analysis),
                     "pages": {c.chunk_id: [r.chunks[c.chunk_id].doc_id, r.chunks[c.chunk_id].page_no] for c in r.top},
-                    "passages": [passage_for(r.chunks[c.chunk_id]).as_dict() for c in r.top]})
-    REQUESTS.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf8")
+                    "plain": [passage_for(r.chunks[c.chunk_id]).as_dict() for c in r.top],
+                    "passages": [p.as_dict() for p in passages_for([r.chunks[c.chunk_id] for c in r.top])]})
+    path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf8")
     print(f"{len(out)} requests: { {g: min(quota[g], len(v)) for g, v in groups.items()} }")
 
 
@@ -96,7 +99,7 @@ async def _one(provider, item: dict) -> dict:
     except ProviderError as exc:
         return {**row, "answered": False, "error": exc.code, "seconds": round(time.perf_counter() - t0, 1)}
     total = time.perf_counter() - t0
-    v = verify(result.segments, {p.chunk_id: p.text for p in passages})
+    v = verify(result.segments, {p.chunk_id: p.text for p in passages}, item["question"])
     row.update(answered=not v.abstain, error=None, raw=result.text, answer=" ".join(s.text for s in v.kept),
                sentences=len(v.sentences), removed=[s.reason for s in v.removed], first_token_s=round(first or total, 1),
                seconds=round(total, 1), usage=result.usage, status=result.status)
@@ -111,12 +114,18 @@ async def _one(provider, item: dict) -> dict:
     return row
 
 
-def run(models: list[str], limit: int | None) -> None:
+def run(models: list[str], limit: int | None, requests: str | None = None, old: bool = False,
+        top: int | None = None) -> None:
     from app.llm.__main__ import server_command
     from app.llm.openai_compat import LOCAL, OpenAICompatProvider
     from dataclasses import replace
 
-    items = json.loads(REQUESTS.read_text(encoding="utf8"))[:limit]
+    items = json.loads((Path(requests) if requests else REQUESTS).read_text(encoding="utf8"))[:limit]
+    tag = (f"-{Path(requests).stem}" if requests else "") + ("-old" if old else "") + (f"-top{top}" if top else "")
+    if top:
+        items = [{**i, "passages": i["passages"][:top], "plain": i["plain"][:top]} for i in items]
+    if old:
+        items = [{**i, "passages": i["plain"]} for i in items]
     for name in models:
         path = Path(name)
         log = (RESULTS / f"local-{path.stem}.log").open("w", encoding="utf8")
@@ -128,7 +137,7 @@ def run(models: list[str], limit: int | None) -> None:
             provider = OpenAICompatProvider(replace(LOCAL, base_url=f"http://127.0.0.1:{PORT}/v1", timeout_s=400), path.stem)
             provider.configured = lambda: True
             rows, peak = [], 0
-            out = RESULTS / f"local-{path.stem}-{datetime.now():%Y%m%d-%H%M%S}.json"
+            out = RESULTS / f"local-{path.stem}{tag}-{datetime.now():%Y%m%d-%H%M%S}.json"
 
             async def go() -> None:
                 nonlocal peak

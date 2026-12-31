@@ -255,9 +255,9 @@ def cmd_local_models(args) -> None:
 
     if args.step == "prepare":
         _need_db()
-        local_models.prepare(args.questions, args.n)
+        local_models.prepare(args.questions, args.n, split=args.split, out=args.requests)
     else:
-        local_models.run(args.models, args.limit)
+        local_models.run(args.models, args.limit, args.requests, args.old, args.top)
 
 
 def cmd_judge(args) -> None:
@@ -374,6 +374,10 @@ def main() -> None:
     p.add_argument("models", nargs="*")
     p.add_argument("--questions", default="bench/questions.jsonl")
     p.add_argument("--n", type=int, default=40)
+    p.add_argument("--split", default="dev", choices=["dev", "test"])
+    p.add_argument("--requests", help="requests file (default eval/results/local-requests.json)")
+    p.add_argument("--top", type=int, help="give the model only the best N passages")
+    p.add_argument("--old", action="store_true", help="passages as stored, without rebuilt table rows")
     p.add_argument("--limit", type=int)
     p = sub.add_parser("judge")
     p.add_argument("what", choices=["pages", "answers"])

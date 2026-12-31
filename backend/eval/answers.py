@@ -71,6 +71,8 @@ async def _ask_one(question: str, doc_id: str | None, route: str | None) -> dict
     async for kind, payload in ask(conv_id, question, route=route):
         if kind == "answer":
             final = payload
+        elif kind == "checked":
+            final = {**final, "payload": {**final["payload"], **payload["payload"]}}
         elif kind == "done":
             done = payload
     log = {}

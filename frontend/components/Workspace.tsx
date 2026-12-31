@@ -52,6 +52,14 @@ export default function Workspace() {
     refresh();
   }, [refresh]);
 
+  // Ask again while the models load, so "Ready" means that a question is answered at full speed.
+  const loadingModels = health?.models ? !health.models.done : false;
+  useEffect(() => {
+    if (!loadingModels) return;
+    const t = setTimeout(() => getHealth().then(setHealth).catch(() => setOffline(true)), POLL_MS);
+    return () => clearTimeout(t);
+  }, [loadingModels, health]);
+
   // Poll while any document is still being read.
   const anyPending = docs?.some((d) => isPending(d)) ?? false;
   useEffect(() => {
@@ -181,8 +189,8 @@ export default function Workspace() {
       : dbDown
         ? { text: "Database offline", tone: "off", title: "Start it with: docker compose up -d db" }
         : {
-            text: "Ready",
-            tone: "on",
+            text: loadingModels ? "Loading models…" : "Ready",
+            tone: loadingModels ? "" : "on",
             title: [
               `${health.detector.name} ${health.detector.version}`,
               health.ocr.available ? `OCR: ${health.ocr.engine} ${health.ocr.version} (${health.ocr.languages.join("+")})` : "OCR unavailable",

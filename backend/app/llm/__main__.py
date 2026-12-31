@@ -41,17 +41,23 @@ def server_command(model, port: int = 8081) -> list[str]:
                    if p.name in ("llama-server", "llama-server.exe")), None)
     if binary is None or model is None:
         sys.exit(f"The local model is not installed: put llama.cpp in {config.MODEL_DIR / 'llama.cpp'} and a .gguf "
-                 f"model in {config.MODEL_DIR / 'llm'} (see the README, \"Answers without an API\").")
+                 f"model in {config.MODEL_DIR / 'llm'} (see the README, \"The answer model\").")
     threads = os.environ.get("SAKSHYA_LOCAL_THREADS") or str(max(2, (os.cpu_count() or 4) - 4))
     return [str(binary), "-m", str(model), "--host", "127.0.0.1", "--port", str(port), "-c", CONTEXT, "-np", "1",
-            "-t", threads, "--alias", model.stem, "--reasoning", "off", "--no-webui"]
+            # Reading the passages is most of the wait and uses every core; writing gains nothing from more.
+            "-t", threads, "-tb", str(os.cpu_count() or int(threads)), "--alias", model.stem, "--reasoning", "off", "--no-webui",
+            # llama.cpp keeps up to 8 GB of earlier prompts in memory by default; each question has new passages.
+            "--cache-ram", "0", "--ctx-checkpoints", "1"]
 
 
 def serve() -> None:
-    """llama-server on 127.0.0.1:8081 with the first .gguf in <models>/llm, or the one whose file name holds
-    SAKSHYA_LOCAL_GGUF. Binary and model are downloads (README)."""
+    """llama-server on 127.0.0.1:8081 with the .gguf in <models>/llm whose file name holds SAKSHYA_LOCAL_GGUF. Unset:
+    Gemma 4 E4B, which declines unanswerable questions best, or else the first file. Downloads: README."""
+    files = sorted((config.MODEL_DIR / "llm").glob("*.gguf"))
     want = os.environ.get("SAKSHYA_LOCAL_GGUF", "").lower()
-    model = next((p for p in sorted((config.MODEL_DIR / "llm").glob("*.gguf")) if want in p.name.lower()), None)
+    model = next((p for p in files if (want or "e4b") in p.name.lower()), None)
+    if model is None and not want and files:
+        model = files[0]
     cmd = server_command(model)
     print(f"Serving {model.name} on http://127.0.0.1:8081", flush=True)
     sys.exit(subprocess.call(cmd))

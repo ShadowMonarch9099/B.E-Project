@@ -7,6 +7,7 @@ pymupdf>=1.24
 python-docx>=1.1
 pillow>=10
 pytesseract>=0.3.10
+scipy>=1.11  # finds the ruling lines of scanned tables
 # Storage: PostgreSQL 16 + pgvector (plan section 6.2)
 sqlalchemy>=2.0
 psycopg[binary]>=3.2

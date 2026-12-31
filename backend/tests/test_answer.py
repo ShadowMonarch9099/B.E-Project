@@ -202,6 +202,36 @@ def test_answer_streams_with_page_citations_and_is_logged(client, doc_id, fake):
         assert row.route == "hybrid" and row.candidates["candidates"] and row.latency_ms["total"] > 0
 
 
+def test_the_answer_comes_before_its_sentence_check(client, doc_id, fake, monkeypatch):
+    from app.answer import service
+    from app.answer.doubt import Doubt
+
+    monkeypatch.setattr(service, "DOUBT_ON", True)
+    monkeypatch.setattr(service, "_doubt", lambda *a: Doubt([0.01], 0.9))
+    conv = client.post("/api/conversations", json={"doc_id": doc_id}).json()
+    events = ask(client, conv["id"], "What is the annual income limit for the beneficiary family?")
+    names, got = [e for e, _ in events], dict(events)
+    assert names[-3:] == ["answer", "checked", "done"]
+    assert got["answer"]["payload"]["checking"] and not got["answer"]["payload"]["sentences"][0]["check"]
+    assert got["checked"]["id"] == got["answer"]["id"] and got["checked"]["payload"]["sentences"][0]["check"]
+    saved = client.get(f"/api/conversations/{conv['id']}").json()["messages"][-1]["payload"]
+    assert saved["checking"] is False and saved["sentences"][0]["check"] and saved["sentences"][0]["citations"]
+    with session_scope() as s:
+        row = s.get(QueryLog, got["done"]["query_log_id"])
+        assert row.verification["doubt"]["weak"] == [0] and row.latency_ms["total_checked"] >= row.latency_ms["total"]
+
+
+def test_a_cited_not_stated_reply_is_shown_as_not_found(client, doc_id, fake):
+    conv = client.post("/api/conversations", json={"doc_id": doc_id}).json()
+    ask(client, conv["id"], "What is the annual income limit for the beneficiary family?")
+    cite = [Citation(fake.requests[-1].passages[0].chunk_id, "")]
+    fake.script.append(AnswerResult([Segment("The documents do not mention the bank fee.", cite),
+                                     Segment(" Income must be below three lakh.", cite)], "complete", "end_turn", "m"))
+    answer = dict(ask(client, conv["id"], "What is the annual income limit for the beneficiary family?"))["answer"]
+    assert answer["status"] == "abstained" and answer["payload"]["kind"] == "abstain"
+    assert not answer["payload"]["unsupported"]
+
+
 def test_off_topic_question_abstains_without_calling_the_model(client, doc_id, fake, monkeypatch):
     import app.retrieval.hybrid as hybrid
 

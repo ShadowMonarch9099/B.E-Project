@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.ingest.normalize import to_ascii_digits
 from app.main import app
 from app.ocr import engine_status, run_ocr
 
@@ -139,3 +140,27 @@ def test_a_page_scanned_sideways_is_read():
     side = ocr_image(image.transpose(Image.Transpose.ROTATE_270), 1)
     assert straight.turned == 0 and "महाराष्ट्र" in straight.text
     assert "महाराष्ट्र" in side.text  # Tesseract turns a simple page itself; a dense one is turned by us
+
+
+def test_cells_of_a_ruled_table_are_read():
+    """Tesseract drops the cells of a table with ruling lines unless the lines are removed first."""
+    cells = [("पीक", "अनुदान (रुपये)"), ("सोयाबीन", "3,850"), ("तूर", "4,600"), ("मूग", "5,150")]
+    rows = "".join(f"<tr><td style='border:1px solid black;padding:6px 16px'>{a}</td>"
+                   f"<td style='border:1px solid black;padding:6px 16px'>{b}</td></tr>" for a, b in cells)
+    html = ("<div style='font-family: Lohit; font-size: 13pt'><p>अनुदानाची रक्कम खालीलप्रमाणे आहे.</p>"
+            f"<table style='border-collapse:collapse'>{rows}</table>"
+            "<p>अर्ज तालुका कृषी अधिकारी कार्यालय येथे सादर करावा.</p></div>")
+    doc = pymupdf.open()
+    page = doc.new_page()
+    css = f"@font-face {{font-family: Lohit; src: url({FONT_FILE});}}"
+    page.insert_htmlbox(pymupdf.Rect(60, 60, 540, 780), html, css=css, archive=pymupdf.Archive(FONT_DIR))
+    image = Image.open(io.BytesIO(page.get_pixmap(dpi=300).tobytes("png"))).convert("L").rotate(0.6, fillcolor=250)
+    text = run_ocr(png_bytes(image), "png")["pages"][0]["text"]
+    for amount in ("3,850", "4,600", "5,150"):
+        assert amount in to_ascii_digits(text)  # the same digits in either script
+
+
+def test_a_page_without_table_lines_is_left_alone():
+    from app.ocr import without_rules
+
+    assert without_rules(scan_image(300)) is None

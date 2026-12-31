@@ -2,7 +2,7 @@
 
 Reports produced by `backend/eval` (plan §9), each with the exact command that produced it. Every table in a report is captioned with its split, its number of questions and that command.
 
-**Read this first.** The questions of Sakshya-Bench were written and checked by AI models, and AI models rated the answers and judged extra pages. No person has verified them yet. Use the figures to compare systems with each other, not as Sakshya's accuracy in absolute terms. The settings were fixed on the train and dev splits (commit `f005b16`), and the test split was run once.
+**Read this first.** The questions of Sakshya-Bench were written and checked by AI models, and AI models rated the answers and judged extra pages. No person has verified them yet. Use the figures to compare systems with each other, not as Sakshya's accuracy in absolute terms. The settings were fixed on the train and dev splits (commit `f005b16`), and the test split was run once, plus once more with the finished app ([final-checks.md](final-checks.md)).
 
 ## Test split
 
@@ -16,12 +16,18 @@ Reports produced by `backend/eval` (plan §9), each with the exact command that 
 | [evidence-checks.md](evidence-checks.md) | Which checks notice an altered fact, by language | `python -m eval claims run` |
 | [answers.md](answers.md) | Answers of the full app: 76% and 79% of given answers fully correct, 0 of 37 invented | `python -m eval answers --split test --yes` |
 
+## The finished app
+
+| Report | Main finding |
+| --- | --- |
+| [final-checks.md](final-checks.md) | Five checks with fixed pass marks, everything on the laptop: uploads, the whole path, question language, right page (90.8%), refusals |
+
 ## Public sets and models
 
 | Report | Main finding |
 | --- | --- |
 | [public-sets.md](public-sets.md) | IndicQA and MIRACL-Hindi; transliteration lifts romanized Marathi from 0.11 to 0.64 nDCG@10 |
-| [local-models.md](local-models.md) | Four small models for answering on the laptop; Gemma 4 E2B chosen |
+| [local-models.md](local-models.md) | Four small models for answering on the laptop; Gemma 4 E4B is used because it refuses best |
 | [speed.md](speed.md) | Time and memory on the team laptop |
 
 ## Earlier development checks

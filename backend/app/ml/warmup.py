@@ -15,6 +15,41 @@ log = logging.getLogger("sakshya.warmup")
 _state: dict = {"started": False, "done": False, "loaded": [], "failed": {}}
 
 
+def _use_retrieval() -> None:
+    """Loading only reads the weights; the first call still sets up its kernels and dictionaries."""
+    from ..answer.doubt import check
+    from ..retrieval.query import analyse_query
+    from .embedder import get_embedder
+    from .reranker import get_reranker
+
+    analysis = analyse_query("ha arj kasa karaycha")  # romanized Marathi: language, script and translation
+    get_embedder().embed_queries([analysis.normalized])
+    get_reranker().score("arj", ["अर्ज करण्याची पद्धत"])
+    check(["अर्ज कसा करायचा?"], ["अर्ज ऑनलाइन करायचा आहे."], "mr", [[("अर्ज ऑनलाइन करावा.", None)]])
+
+
+def _use_answer_model() -> None:
+    """The local model reads its instructions once; llama.cpp then keeps them for the first question."""
+    import asyncio
+
+    from ..llm.openai_compat import LOCAL, OpenAICompatProvider, local_on
+    from ..llm.prompts import SYSTEM_PROMPT_NUMBERED
+    from ..llm import get_provider
+
+    if not (local_on() and get_provider().status().get("local")):
+        return
+
+    async def once() -> None:
+        for _ in range(60):  # start.bat starts it at the same moment as this
+            if await OpenAICompatProvider(LOCAL).complete(SYSTEM_PROMPT_NUMBERED, "Reply with: ready", 5):
+                _state["loaded"].append("answer model")
+                return
+            await asyncio.sleep(2)
+        raise RuntimeError("the answer model on this computer is not running")
+
+    asyncio.run(once())
+
+
 def _load_all() -> None:
     from ..retrieval.query import MODELS_ON
 
@@ -46,6 +81,13 @@ def _load_all() -> None:
         log.info("Built the lexical index in %.1fs", time.perf_counter() - t)
     except Exception as exc:
         _state["failed"]["lexical"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    for name, use in (("retrieval", _use_retrieval), ("answer model", _use_answer_model)):
+        t = time.perf_counter()
+        try:
+            use()
+            log.info("Ran the %s once in %.1fs", name, time.perf_counter() - t)
+        except Exception as exc:
+            _state["failed"][f"{name} (first use)"] = f"{type(exc).__name__}: {str(exc)[:200]}"
     _state["done"] = True
 
 

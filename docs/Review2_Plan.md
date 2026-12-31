@@ -544,3 +544,17 @@ N4's promise is unchanged: every sentence shown needs a citation, and every figu
 **Answers.** On the test split 76% (whole collection) and 79% (one document) of the given answers were rated fully correct by an AI judge. None of 37 unanswerable questions got an invented answer. The marks on doubtful sentences caught 8 of 36 imperfect answers, far below the 60% measured on altered sentences, because a figure from the wrong table row agrees with its page.
 
 **Local model (back to §7.3).** Gemma 4 E2B replaces Gemma 3 4B: 20 of 31 development answers fully correct against 9, in 3.5 s against 12.3 s. Gemma 4 E4B (22) and Qwen 3.5 4B (21) are not clearly better and are three to four times slower. The comparison used 37 AI-written questions and an AI judge, not the human ratings §7.3 asked for.
+
+### 2026-12-31 · Answers on the laptop only, and five final checks
+
+**Scope.** The finished app has to do five things: read uploads in every supported language, answer from them, recognise the question's language, cite the right page, and refuse when the documents hold no answer. Each got a check with a pass mark fixed beforehand. Results: [final-checks.md](results/final-checks.md). Four of five are met; the complete-path check is one question short (8 of 9).
+
+**Local by default (§7.3).** Answers are written on the laptop. Hosted providers are used only when `SAKSHYA_LLM_PROVIDER` names one, even if keys are present. The model is **Gemma 4 E4B**, replacing this morning's E2B: it declined 15 of 20 tries at unanswerable questions against 6. It is slower (about 10 s against 4 s) and needs 6.3 GB.
+
+**Refusing.** Besides the threshold and the model's own refusal, a reply that only says the document does not state something, or that gives no figure when one was asked for, is shown as "Not found" (`backend/app/answer/declined.py`).
+
+**Tables.** Cells of one row are joined before the model reads them (`backend/app/answer/rows.py`). Table lines are removed before OCR, because Tesseract dropped most cells of ruled tables.
+
+**Answer first.** The answer is shown as soon as its citations and figures are checked; the slower check for doubtful sentences follows.
+
+**Tried and dropped.** Extra instructions for the model, fewer passages, only the closest lines of each passage, and a softer threshold for near misses. None helped, so none is in the app.

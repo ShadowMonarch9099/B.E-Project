@@ -12,6 +12,7 @@ Devanagari font is not usable, so those pages are OCR'd too.
 
 import io
 import os
+import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -165,6 +166,38 @@ def _good_words(image: Image.Image) -> int:
     return sum(1 for t, c in zip(data["text"], data["conf"]) if len(t.strip()) >= 3 and float(c) >= 70)
 
 
+RULE_WIDTH_SHARE = 0.15  # a horizontal run this wide is a table line; the headline of a Devanagari word is shorter
+RULE_HEIGHT_SHARE = 0.025  # a vertical run this tall is a table line; letters are shorter
+
+
+def without_rules(image: Image.Image) -> Image.Image | None:
+    """The page with the ruling lines of its tables painted white, or None if it has no table lines. Tesseract
+    takes a ruled table for a picture and drops many of its cells, amounts included."""
+    import numpy as np
+    from scipy.ndimage import maximum_filter1d, minimum_filter1d
+
+    gray = np.array(image.convert("L"))
+    dark = (gray < 150).astype("uint8")
+
+    def rules(axis: int, length: int):
+        # Thickened across the line first, so that a line on a slightly tilted scan stays one run.
+        thick = maximum_filter1d(dark, 7, axis=1 - axis)
+        runs = maximum_filter1d(minimum_filter1d(thick, length, axis=axis, mode="constant"), length, axis=axis)
+        return runs.astype(bool)
+
+    across = rules(1, max(60, round(gray.shape[1] * RULE_WIDTH_SHARE)))
+    down = rules(0, max(60, round(gray.shape[0] * RULE_HEIGHT_SHARE)))
+    if not across.any() or not down.any():
+        return None
+    # A little wider than the line itself, for its grey edges.
+    gray[maximum_filter1d(across, 5, axis=0) | maximum_filter1d(down, 5, axis=1)] = 255
+    return Image.fromarray(gray)
+
+
+def _sure_letters(r: PageResult) -> int:
+    return sum(len(w["text"]) for w in r.words if w["conf"] >= LOW_CONFIDENCE)
+
+
 def ocr_image(image: Image.Image, page: int) -> PageResult:
     """OCR one page image. A page that reads badly is often a table scanned sideways (31 of the 37 flagged
     pages of Sakshya-Bench), so its other orientations are tried and the best one is kept, with the
@@ -187,7 +220,70 @@ def ocr_image(image: Image.Image, page: int) -> PageResult:
 
 
 def _ocr_upright(image: Image.Image, page: int) -> PageResult:
-    """OCR one page image as it is; rebuild its lines and paragraphs from Tesseract's word table."""
+    """OCR one page image as it is. A page with a ruled table is read with and without its lines, and the reading
+    with more letters that Tesseract is sure of is kept."""
+    first = _read(image, page)
+    clean = without_rules(image)
+    if clean is None:
+        return first
+    second = _read(clean, page)
+    if _sure_letters(second) <= _sure_letters(first):
+        return _reread_short_words(image, first)
+    second.has_ink = first.has_ink
+    return _reread_short_words(clean, second)
+
+
+_SHORT_LATIN = re.compile(r"[A-Za-z]{1,3}")
+_DEVANAGARI = re.compile(r"[\u0900-\u0963\u0970-\u097F]")
+MAX_REREADS = 20
+
+
+def _reread_short_words(image: Image.Image, r: PageResult) -> PageResult:
+    """A short word alone in a table cell gives Tesseract no context, and it reads "तूर" as "R". On a page that is
+    mostly Devanagari, short Latin words it is not sure of are read again with the Devanagari data only."""
+    import pytesseract
+
+    deva = sum(1 for w in r.words if _DEVANAGARI.search(w["text"]))
+    latin = sum(1 for w in r.words if re.search("[A-Za-z]", w["text"]))
+    langs = "+".join(x for x in OCR_LANGS.split("+") if x != "eng")
+    if not langs or deva <= 2 * latin:
+        return r
+    doubtful = [i for i, w in enumerate(r.words) if w["conf"] < 90 and _SHORT_LATIN.fullmatch(w["text"])]
+    changed = False
+    for i in doubtful[:MAX_REREADS]:
+        x0, y0, x1, y1 = r.words[i]["bbox"]
+        d = pytesseract.image_to_data(image.crop((x0 - 14, y0 - 14, x1 + 14, y1 + 14)), lang=langs, config="--psm 8",
+                                      output_type=pytesseract.Output.DICT, timeout=PAGE_TIMEOUT_S)
+        found = [(t.strip(), float(c)) for t, c in zip(d["text"], d["conf"]) if t.strip()]
+        if len(found) == 1 and found[0][1] >= 50 and len(_DEVANAGARI.findall(found[0][0])) >= 2:
+            for w in (r.words[i], r.layout_words[i]):
+                w["text"], w["conf"] = found[0][0], round(found[0][1], 1)
+            changed = True
+    if changed:
+        r.text = _page_text(r.layout_words)
+        r.confidence = sum(w["conf"] for w in r.words) / len(r.words)
+    return r
+
+
+def _page_text(layout_words: list[dict]) -> str:
+    """Lines and paragraphs from Tesseract's block / paragraph / line numbers."""
+    lines: dict[tuple, list[str]] = {}
+    for w in layout_words:
+        lines.setdefault(w["key"], []).append(w["text"])
+    paragraphs: list[str] = []
+    last_par = None
+    for (block, par, _), line_words in lines.items():
+        line = " ".join(line_words)
+        if (block, par) != last_par:
+            paragraphs.append(line)
+            last_par = (block, par)
+        else:
+            paragraphs[-1] += "\n" + line
+    return "\n\n".join(paragraphs)
+
+
+def _read(image: Image.Image, page: int) -> PageResult:
+    """One run of Tesseract; rebuild its lines and paragraphs from Tesseract's word table."""
     import pytesseract
 
     gray = image.convert("L")
@@ -196,7 +292,6 @@ def _ocr_upright(image: Image.Image, page: int) -> PageResult:
     data = pytesseract.image_to_data(image, lang=OCR_LANGS, output_type=pytesseract.Output.DICT,
                                      timeout=PAGE_TIMEOUT_S)
     words, confs, layout_words = [], [], []
-    lines: dict[tuple, list[str]] = {}
     for i, raw in enumerate(data["text"]):
         text = raw.strip()
         conf = float(data["conf"][i])
@@ -207,19 +302,8 @@ def _ocr_upright(image: Image.Image, page: int) -> PageResult:
         confs.append(conf)
         key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
         layout_words.append({"text": text, "conf": round(conf, 1), "bbox": [x, y, x + w, y + h], "key": key})
-        lines.setdefault(key, []).append(text)
-
-    paragraphs: list[str] = []
-    last_par = None
-    for (block, par, _), line_words in lines.items():
-        line = " ".join(line_words)
-        if (block, par) != last_par:
-            paragraphs.append(line)
-            last_par = (block, par)
-        else:
-            paragraphs[-1] += "\n" + line
     mean = sum(confs) / len(confs) if confs else None  # a blank page has no words to score
-    return PageResult(page, "ocr", "\n\n".join(paragraphs), mean, words, image.width, image.height, has_ink,
+    return PageResult(page, "ocr", _page_text(layout_words), mean, words, image.width, image.height, has_ink,
                       layout_words=layout_words)
 
 

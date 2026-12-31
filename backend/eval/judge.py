@@ -123,6 +123,7 @@ async def _answers(path: str) -> None:
     draft, client = _client()
     run = json.loads(Path(path).read_text(encoding="utf8"))
     qs = {q["id"]: q for q in map(json.loads, (config.BACKEND_DIR / "bench" / "questions.jsonl").read_text(encoding="utf8").splitlines())}
+    qs.update({k + "n": v for k, v in list(qs.items())})  # the same questions reworded (bench/make_natural.py)
     rows = [r for r in run["questions"] if r["answered"] and r["answerable"] and not r.get("judge")]
     gate = asyncio.Semaphore(3)
 
@@ -136,7 +137,10 @@ async def _answers(path: str) -> None:
             if 1 <= n <= len(group) and it.get("correct") in (0, 1, 2):
                 group[n - 1]["judge"] = {k: it.get(k) for k in ("correct", "relevant", "fluency", "why")}
 
-    res = await asyncio.gather(*(one(rows[i:i + 6]) for i in range(0, len(rows), 6)), return_exceptions=True)
+    size, res = 6, []
+    for size in (6, 3, 1):  # the judge sometimes returns fewer verdicts than items: ask again for those
+        left = [r for r in rows if not r.get("judge")]
+        res = await asyncio.gather(*(one(left[i:i + size]) for i in range(0, len(left), size)), return_exceptions=True)
     run["judged_by"], run["judge_summary"] = MODEL, judge_summary(run["questions"])
     Path(path).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf8")
     print(json.dumps(run["judge_summary"], indent=1, ensure_ascii=False), [repr(e)[:80] for e in res if e][:3])

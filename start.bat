@@ -68,9 +68,9 @@ echo       Database is ready on 127.0.0.1:5433.
 echo [3/4] Launching Backend server (http://localhost:8000)...
 start "Sakshya Backend (8000)" /D "%ROOT%backend" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --port 8000"
 
-:: Optional local answer model, only when backend\.env says SAKSHYA_LOCAL_LLM=on
-findstr /r /c:"^SAKSHYA_LOCAL_LLM=on" "%ROOT%backend\.env" >nul 2>&1
-if not errorlevel 1 (
+:: The answer model on this computer, unless backend\.env says SAKSHYA_LOCAL_LLM=off
+findstr /r /c:"^SAKSHYA_LOCAL_LLM=off" "%ROOT%backend\.env" >nul 2>&1
+if errorlevel 1 (
     echo       Launching the local answer model ^(http://127.0.0.1:8081^)...
     start "Sakshya Local Model (8081)" /D "%ROOT%backend" cmd /k ".venv\Scripts\python.exe -m app.llm serve"
 )

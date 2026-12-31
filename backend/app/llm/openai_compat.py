@@ -35,6 +35,7 @@ from .prompts import SYSTEM_PROMPT_NUMBERED
 log = logging.getLogger("sakshya.llm")
 
 MAX_TOKENS = int(os.environ.get("SAKSHYA_LLM_MAX_TOKENS", "4096"))  # reasoning tokens count too
+LOCAL_MAX_TOKENS = 900
 TEMPERATURE = float(os.environ.get("SAKSHYA_LLM_TEMPERATURE", "0.2"))
 REASONING_EFFORT = os.environ.get("SAKSHYA_LLM_REASONING_EFFORT") or None  # e.g. "low" for gpt-oss
 # One attempt per provider: the chain is the retry. A provider that hangs (seen on NVIDIA NIM for
@@ -57,16 +58,16 @@ class Preset:
 
 
 # A model on this computer: llama.cpp's server (`python -m app.llm serve`) or anything else that
-# speaks the same API (Ollama: SAKSHYA_LOCAL_URL=http://127.0.0.1:11434/v1). It is used when
-# SAKSHYA_LOCAL_LLM=on, needs no key, and nothing leaves the machine while it answers. A laptop CPU
+# speaks the same API (Ollama: SAKSHYA_LOCAL_URL=http://127.0.0.1:11434/v1). It is the default, needs no key, and nothing leaves the machine while it answers. A laptop CPU
 # reads the passages slowly, hence the long timeout; a server that is not running fails at once.
 LOCAL = Preset("local", "this computer", os.environ.get("SAKSHYA_LOCAL_URL", "http://127.0.0.1:8081/v1"), "",
-               "SAKSHYA_LOCAL_MODEL", "gemma-4-e2b-it",
+               "SAKSHYA_LOCAL_MODEL",
+               "gemma-4-e2b-it" if "e2b" in os.environ.get("SAKSHYA_LOCAL_GGUF", "").lower() else "gemma-4-e4b-it",
                timeout_s=float(os.environ.get("SAKSHYA_LOCAL_TIMEOUT", "240")))
 
 
 def local_on() -> bool:
-    return os.environ.get("SAKSHYA_LOCAL_LLM", "off").strip().lower() in {"1", "on", "true", "yes"}
+    return os.environ.get("SAKSHYA_LOCAL_LLM", "on").strip().lower() in {"1", "on", "true", "yes"}
 
 
 PRESETS = {p.name: p for p in [
@@ -83,9 +84,9 @@ PRESETS = {p.name: p for p in [
 DEFAULT_ORDER = "groq,openrouter,nvidia"
 ALL_PRESETS = {**PRESETS, "local": LOCAL}
 
-SETUP_HINT = ("Answers need an API key for Groq, OpenRouter or NVIDIA NIM. Add GROQ_API_KEY, "
-              "OPENROUTER_API_KEY and/or NVIDIA_API_KEY to backend/.env (see backend/.env.example) and "
-              "restart the backend. Search, abstention and the document viewer work without a key.")
+SETUP_HINT = ("No answer model is switched on. Set SAKSHYA_LOCAL_LLM=on to use the one on this computer, or add an API key for Groq, OpenRouter or NVIDIA NIM: GROQ_API_KEY, "
+              "OPENROUTER_API_KEY and/or NVIDIA_API_KEY in backend/.env (see backend/.env.example) and "
+              "SAKSHYA_LLM_PROVIDER=auto, then restart the backend. Search and the document viewer work without either.")
 
 # "[2]", "[1][4]", "[1, 3]", "[2-3]", "[passage 2]"; leading spaces go with the marker.
 # gpt-oss also writes "【2】" and "【2†L3-5】", and a host sometimes cuts the reply inside the last
@@ -141,7 +142,8 @@ def _best_sentence(passage: str, sentence: str) -> str:
     """The passage sentence that shares most words with the answer sentence (shown as the cited text)."""
     want = set(w.lower() for w in _WORDS.findall(sentence))
     best, best_n = passage[:200], -1
-    for s, e in sentence_spans(passage):
+    spans = [(m.start(), m.end()) for m in re.finditer(r"[^\n]+", passage)] if " | " in passage else sentence_spans(passage)
+    for s, e in spans:  # in a rebuilt table, the row
         n = len(want & set(w.lower() for w in _WORDS.findall(passage[s:e])))
         if n > best_n:
             best, best_n = passage[s:e], n
@@ -150,6 +152,18 @@ def _best_sentence(passage: str, sentence: str) -> str:
 
 def strip_reasoning(text: str) -> str:
     return _THINK.sub("", text).lstrip()
+
+
+def titles_to_markers(text: str, numbers: dict[int, int], passages: dict[int, Passage]) -> str:
+    """"(gr-08.pdf · p. 5)" or "[2] gr-08.pdf · p. 5" -> "[2]". The small model sometimes names its source by the
+    passage's title; read as text, the digits in it made the number check delete a correct sentence."""
+    for n, cid in numbers.items():
+        title = passages[cid].title if cid in passages else None
+        if title:
+            t = re.escape(title)
+            text = re.sub(rf"\[{n}\]\s*\(?{t}\)?|\(\s*(?:\[{n}\]\s*)?{t}\s*\)|{t}", f"[{n}]", text)
+    # A marker in front of its sentence belongs to that sentence, not to the one before.
+    return re.sub(r"(?m)^\s*((?:\[\d+\]\s*)+)(?=\S)(.+?)\s*$", lambda m: f"{m[2]} {m[1].strip()}", text)
 
 
 def parse_cited(text: str, numbers: dict[int, int], passages: dict[int, Passage]) -> list[Segment]:
@@ -265,6 +279,8 @@ class OpenAICompatProvider:
     async def _create(self, messages: list[dict], with_usage: bool):
         kwargs = dict(model=self.model, messages=messages, stream=True, max_tokens=MAX_TOKENS,
                       temperature=TEMPERATURE)
+        if self.preset.name == "local":  # the same question gets the same answer; a loop stops early
+            kwargs.update(temperature=0.0, max_tokens=min(MAX_TOKENS, LOCAL_MAX_TOKENS))
         if with_usage:
             kwargs["stream_options"] = {"include_usage": True}
         if REASONING_EFFORT:
@@ -317,7 +333,7 @@ class OpenAICompatProvider:
             result = AnswerResult([], "refused", finish, model_label, refusal_category="content_filter",
                                          usage=usage)
         else:
-            segments = parse_cited(strip_reasoning(text), numbers, passages)
+            segments = parse_cited(titles_to_markers(strip_reasoning(text), numbers, passages), numbers, passages)
             result = AnswerResult(segments, "cut_short" if finish == "length" else "complete", finish,
                                          model_label, usage=usage)
         yield AnswerEvent("result", result=result)

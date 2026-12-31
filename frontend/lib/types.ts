@@ -53,6 +53,7 @@ export interface Health {
   database: { available: boolean; dialect: string; error: string | null };
   docx_converter: { name: string; available: boolean };
   llm?: LlmStatus;
+  models?: { done: boolean; loaded: string[]; failed: Record<string, string> };
   limits: { max_file_mb: number; max_files: number };
 }
 
@@ -224,6 +225,8 @@ export interface AnswerPayload {
   status: "complete" | "cut_short" | "refused";
   model: string;
   fallback_used: boolean;
+  checking?: boolean; // the sentence check has not finished: its marks arrive a few seconds after the answer
+  unchecked?: boolean; // set by the page when that check never arrived
   off_question?: boolean; // no sentence is close to what was asked
   verification?: { kept: number; removed: number; numbers_fixed?: [string, string][] };
   refusal_category: string | null;

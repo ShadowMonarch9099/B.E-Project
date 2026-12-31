@@ -12,6 +12,7 @@ and shows the nearest pages. Every question is written to query_logs with its fe
 route, scores, gate decision, model usage and per-stage latency.
 """
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -24,9 +25,12 @@ from ..db import Conversation, Message, QueryLog, session_scope
 from ..ingest.normalize import script_of
 from ..llm import get_provider
 from ..llm.base import AnswerRequest, AnswerResult, Passage, ProviderError, Turn
+from ..ml.nli import DOUBT_ON
 from ..retrieval.chunks import ChunkInfo, load_chunks
+from .declined import lacks_the_value, says_not_stated
 from .doubt import Doubt, check as check_doubt
 from .fidelity import apply_rewrite, check_and_repair, language_instruction
+from .rows import readable
 from .verify import Verification, verify
 from ..retrieval.hybrid import GATE_TAU, TOP_K, TOP_N, WEIGHTS, Retrieval
 from ..retrieval.suggest import suggest
@@ -43,6 +47,12 @@ UNSUPPORTED_TEXT = ("The answer could not be supported by the cited passages, so
 
 class NotFound(Exception):
     pass
+
+
+def passages_for(infos: list[ChunkInfo]) -> list[Passage]:
+    """The passages as the answer model reads them, with table rows put back together (rows.py)."""
+    texts = readable([i.id for i in infos])
+    return [replace(passage_for(i), text=texts.get(i.id) or i.text) for i in infos]
 
 
 def passage_for(info: ChunkInfo) -> Passage:
@@ -118,6 +128,25 @@ def _set_payload(message_id: int, payload: dict) -> None:
             m.payload = payload
 
 
+def _add_check(message_id: int, log_id: int, doubt: Doubt, seconds_ms: float) -> dict:
+    """Store the finished sentence check with its answer; the fields the page updates."""
+    with session_scope() as s:
+        m, row = s.get(Message, message_id), s.get(QueryLog, log_id)
+        marks = {"off_question": doubt.off_question, "checking": False}
+        if m is not None:
+            sentences = [{**x, "check": doubt.weak(i)} for i, x in enumerate(m.payload.get("sentences") or [])]
+            marks["sentences"] = sentences
+            m.payload = {**m.payload, **marks}
+        if row is not None:
+            row.verification = {**(row.verification or {}), "doubt": doubt.as_log()}
+            row.latency_ms = {**(row.latency_ms or {}), "doubt": round(seconds_ms, 1),
+                              "total_checked": round((row.latency_ms or {}).get("total", 0) + seconds_ms, 1)}
+    return {"id": message_id, "payload": marks}
+
+
+_checks: set[asyncio.Task] = set()  # running checks; a task without a reference can be garbage-collected
+
+
 def _write_log(**fields) -> int:
     with session_scope() as s:
         row = QueryLog(**fields)
@@ -142,7 +171,7 @@ def routing_view(r: Retrieval) -> dict | None:
             "views": a.views() if a else {}, "numbers": a.numbers if a else []}
 
 
-def _answer_payload(result: AnswerResult, r: Retrieval, v: Verification, fid, chunks: dict, doubt: Doubt) -> dict:
+def _answer_payload(result: AnswerResult, r: Retrieval, v: Verification, fid, chunks: dict) -> dict:
     """The verified answer: kept sentences (after any language/script repair) with citations."""
     sentences = []
     for i, sent in enumerate(v.kept):
@@ -153,10 +182,10 @@ def _answer_payload(result: AnswerResult, r: Retrieval, v: Verification, fid, ch
                 cits.append(citation_view(chunks[c.chunk_id], c.cited_text))
         sentences.append({"text": fid.texts[i], "original": sent.text if fid.repair else None,
                           "devanagari": fid.devanagari[i] if fid.devanagari else None,
-                          "check": doubt.weak(i), "citations": cits})
+                          "check": False, "citations": cits})
     return {"kind": "answer", "sentences": sentences,
             "removed": [{"text": x.text, "reason": x.reason} for x in v.removed],
-            "fidelity": fid.as_log(), "off_question": doubt.off_question,
+            "fidelity": fid.as_log(), "off_question": False,
             "verification": {"kept": len(v.kept),
                                                         "removed": len(v.removed),
                                                         "numbers_fixed": [list(f) for x in v.kept
@@ -248,7 +277,7 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
         yield "done", {"message_id": msg["id"], "query_log_id": log_id}
         return
 
-    passages = [passage_for(r.chunks[c.chunk_id]) for c in r.top]
+    passages = await to_thread.run_sync(passages_for, [r.chunks[c.chunk_id] for c in r.top])
     await to_thread.run_sync(_set_payload, user["id"], {"passages": [p.as_dict() for p in passages]})
     yield "status", {"stage": "answering"}
     request = AnswerRequest(question, passages, history, answer_language=language_instruction(r.analysis),
@@ -282,7 +311,7 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
     llm_log = {**provider.status(), "served_by": result.model, "stop_reason": result.stop_reason,
                "fallback_used": result.fallback_used, "refusal_category": result.refusal_category,
                "usage": result.usage}
-    verification_log, fidelity_log = {}, {}
+    verification_log, fidelity_log, to_check = {}, {}, None
     if result.status == "refused":
         payload = {"kind": "answer", "sentences": [], "removed": [], "status": "refused", "model": result.model,
                    "fallback_used": result.fallback_used, "refusal_category": result.refusal_category,
@@ -293,21 +322,27 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
         t_v = time.perf_counter()
         texts = {p.chunk_id: p.text for t in history for p in t.passages}
         texts.update({p.chunk_id: p.text for p in passages})
-        v = await to_thread.run_sync(lambda: verify(result.segments, texts))
+        v = await to_thread.run_sync(lambda: verify(result.segments, texts, question))
         if forgot_citations(v, found.intent.kind):
             # An answer without one marker used to be shown as "the documents do not answer this".
             again = await _ask_again(provider, replace(request, guidance="\n".join(
                 x for x in (request.guidance, CITE_AGAIN) if x)))
             if again is not None:
-                second = await to_thread.run_sync(lambda: verify(again.segments, texts))
+                second = await to_thread.run_sync(lambda: verify(again.segments, texts, question))
                 llm_log["asked_again"] = {"reason": "no_citations", "served_by": again.model, "usage": again.usage}
                 if not second.abstain:
                     result, v = again, second
+        # The whole reply, removed sentences included: a related fact after "not stated" is no answer either.
+        not_stated = bool(v.sentences) and says_not_stated(v.sentences[0].text)
+        if not not_stated and v.kept and lacks_the_value(question, " ".join(x.text for x in v.kept)):
+            not_stated = True
+        if not_stated:
+            v = Verification(v.sentences, True, "The documents do not state this.")
         verification_log = v.as_log()
         latency_verify = (time.perf_counter() - t_v) * 1000
         if v.abstain:
             # Nothing cited and no wrong figure: the model itself said the passages do not answer.
-            declined = all(x.reason == "no_citation" for x in v.removed)
+            declined = not_stated or all(x.reason == "no_citation" for x in v.removed)
             payload = {"kind": "abstain", "reason": v.reason, "unsupported": not declined,
                        "suggestions": await to_thread.run_sync(lambda: suggest(doc_ids, 3, like=question)), "gate": r.gate.as_dict(),
                        "nearest": r.nearest_pages(), "route": r.route, "routing": routing_view(r),
@@ -328,23 +363,41 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
             fidelity_log = fid.as_log()
             cited = {c.chunk_id for x in v.kept for c in x.citations}
             chunks = {**r.chunks, **load_chunks([cid for cid in cited if cid not in r.chunks])}
-            t_d = time.perf_counter()
-            doubt = await to_thread.run_sync(lambda: _doubt(r, v, fid, chunks, found.intent.kind))
-            verification_log["doubt"], latency_doubt = doubt.as_log(), (time.perf_counter() - t_d) * 1000
-            payload = _answer_payload(result, r, v, fid, chunks, doubt)
+            payload = _answer_payload(result, r, v, fid, chunks)
+            if DOUBT_ON and v.kept:
+                payload["checking"] = True
+                to_check = lambda: _doubt(r, v, fid, chunks, found.intent.kind)  # noqa: E731
             content, status = " ".join(fid.texts), result.status
-            latency_fidelity = (time.perf_counter() - t_f) * 1000 - latency_doubt
+            latency_fidelity = (time.perf_counter() - t_f) * 1000
     latency = {**r.latency_ms, "llm_first_token": round(first_token or 0, 1), "llm_total": llm_ms,
                "total": round((time.perf_counter() - t0) * 1000, 1)}
     payload["understanding"] = understanding
     if verification_log:
         latency["verify"] = round(latency_verify, 1)
     if fidelity_log:
-        latency["fidelity"], latency["doubt"] = round(latency_fidelity, 1), round(latency_doubt, 1)
+        latency["fidelity"] = round(latency_fidelity, 1)
     log_id = await to_thread.run_sync(lambda: _write_log(
         **base_log, abstained=status == "abstained", llm_called=True, llm=llm_log,
         verification=verification_log, fidelity=fidelity_log, latency_ms=latency))
     msg = await to_thread.run_sync(_add_message, conversation_id, "assistant", content, status,
                                    {**payload, "query_log_id": log_id}, log_id)
-    yield "answer", msg
+    if to_check is None:
+        yield "answer", msg
+    else:
+        # The support check takes about 3 s, so the answer is shown first and its marks follow. The check is a task
+        # of its own: it is finished and stored even when the reader closes the page.
+        async def check() -> dict:
+            t_d = time.perf_counter()
+            doubt = await to_thread.run_sync(to_check)
+            ms = (time.perf_counter() - t_d) * 1000
+            return await to_thread.run_sync(_add_check, msg["id"], log_id, doubt, ms)
+
+        task = asyncio.create_task(check())
+        _checks.add(task)
+        task.add_done_callback(_checks.discard)
+        yield "answer", msg
+        try:
+            yield "checked", await asyncio.shield(task)
+        except Exception:  # the answer stands; the page says that it was not checked
+            log.exception("The sentence check was not stored")
     yield "done", {"message_id": msg["id"], "query_log_id": log_id}

@@ -79,7 +79,7 @@ export default function AskBar({
       </form>
       <p className="askbar__hint">
         {llm && !llm.configured ? (
-          <strong>No answer-model key is set: questions are searched, but answers need a key (see the README).</strong>
+          <strong>No answer model is set up: questions are searched, but not answered (see the README).</strong>
         ) : details ? (
           answerNotice(llm)
         ) : (

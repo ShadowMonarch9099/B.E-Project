@@ -100,18 +100,25 @@ def _passage_numbers(text: str) -> dict[str, str]:
     return out
 
 
-def check_numbers(sentence: Sentence, passages: dict[int, str]) -> None:
-    """Rewrite numbers to the form of the cited passage; remove the sentence if one is missing."""
+def check_numbers(sentence: Sentence, passages: dict[int, str], question: str = "") -> None:
+    """Rewrite numbers to the form of the cited passage; remove the sentence if one is missing. A number the user
+    typed may be repeated (a scan can have it misread: \"'७श४५\" for 7145), but only beside another number that the
+    passage does have: alone, it would confirm a figure the page never gives."""
     known: dict[str, str] = {}
     for cid in sentence.chunk_ids:
         if cid in passages:
             for k, v in _passage_numbers(passages[cid]).items():
                 known.setdefault(k, v)
+    asked = _passage_numbers(question)
+    keys = [_key(m.group(0).strip(".,:/-")) for m in _NUMBER.finditer(sentence.text)]
+    found_one = any(k in known and k not in asked and len(k.replace(".", "")) >= 2 for k in keys)
     text = sentence.text
     for m in reversed(list(_NUMBER.finditer(text))):
         surface = m.group(0).strip(".,:/-")
         key = _key(surface)
         if len(key.replace(".", "")) < 2:
+            continue
+        if key not in known and key in asked and found_one:
             continue
         if key not in known:
             sentence.kept, sentence.reason = False, "number_not_in_passage"
@@ -125,14 +132,14 @@ def check_numbers(sentence: Sentence, passages: dict[int, str]) -> None:
     sentence.text = text
 
 
-def verify(segments: list[Segment], passages: dict[int, str]) -> Verification:
-    """`passages`: chunk id -> passage text, for the number check."""
+def verify(segments: list[Segment], passages: dict[int, str], question: str = "") -> Verification:
+    """`passages`: chunk id -> passage text, for the number check; `question` as the user typed it."""
     sentences = split_sentences(segments)
     for s in sentences:
         if not s.citations:
             s.kept, s.reason = False, "no_citation"
         else:
-            check_numbers(s, passages)
+            check_numbers(s, passages, question)
     kept = [s for s in sentences if s.kept]
     if not kept:
         return Verification(sentences, True, "No sentence of the answer was supported by a cited passage.")

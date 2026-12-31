@@ -163,6 +163,12 @@ function Answer({ payload, onOpen, showFile }: { payload: AnswerPayload; onOpen:
           </span>
         ))}
       </p>
+      {payload.checking && (
+        <p className="msg-note" role="status">
+          Checking each sentence against its page…
+        </p>
+      )}
+      {payload.unchecked && <p className="msg-note">The sentences were not checked against their pages. Compare them before you use them.</p>}
       {hasDeva && (
         <button type="button" className="btn-text answer-toggle" aria-pressed={devanagari} onClick={() => setDevanagari((d) => !d)}>
           {devanagari ? "Show as typed (Latin)" : "Show in Devanagari"}

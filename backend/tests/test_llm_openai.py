@@ -143,14 +143,35 @@ def test_the_chain_reports_every_failure(keys):
 def test_without_keys_the_chain_explains_the_setup(monkeypatch):
     for p in oc.PRESETS.values():
         monkeypatch.delenv(p.key_env, raising=False)
+    monkeypatch.setenv("SAKSHYA_LOCAL_LLM", "off")
     with pytest.raises(ProviderError) as info:
         run(oc.ChainProvider(), AnswerRequest("q", [P2]))
     assert info.value.code == "not_configured" and "GROQ_API_KEY" in info.value.message
 
 
+def test_answers_stay_on_this_computer_even_when_api_keys_are_set(monkeypatch):
+    monkeypatch.delenv("SAKSHYA_LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("SAKSHYA_LOCAL_LLM", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key-not-real")
+    get_provider.cache_clear()
+    provider = get_provider()
+    assert [p.name for p in provider.providers] == ["local"] and provider.status()["local"] is True
+    assert provider.status()["configured"] is True
+    get_provider.cache_clear()
+
+
+def test_a_passage_title_in_the_answer_is_its_citation():
+    numbers, passages = {1: 11, 2: 12}, {11: P1, 12: P2}
+    for text in (f"({P1.title}) The limit is three lakh rupees.", f"The limit is three lakh rupees ({P1.title}).",
+                 f"[1] {P1.title} The limit is three lakh rupees."):
+        segs = oc.parse_cited(oc.titles_to_markers(text, numbers, passages), numbers, passages)
+        assert [c.chunk_id for s in segs for c in s.citations] == [11] and ".pdf" not in "".join(s.text for s in segs)
+
+
 def test_auto_selection(monkeypatch):
     for p in oc.PRESETS.values():
         monkeypatch.delenv(p.key_env, raising=False)
+    monkeypatch.setenv("SAKSHYA_LOCAL_LLM", "off")
     monkeypatch.setenv("SAKSHYA_LLM_PROVIDER", "auto")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-not-a-real-key")
     get_provider.cache_clear()

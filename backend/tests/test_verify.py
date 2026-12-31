@@ -204,3 +204,11 @@ def test_numbers_must_come_from_the_cited_passage():
     # Devanagari digits stay Devanagari; part of "2026-27" counts; single digits are not checked
     v = verify([seg("२०२६ साठी २१ उमेदवारांची निवड झाली, 3 जागा राखीव.")], passage)
     assert v.kept and v.kept[0].text.startswith("२०२६ साठी २१")
+
+
+def test_a_number_from_the_question_needs_a_figure_from_the_page_beside_it():
+    page = {7: "'७श४५ | Solapur | Ratanjan | 84.88"}
+    ok = verify([seg("The chainage of 7145 is 84.88.", 7)], page, "7145 chainage")
+    assert [s.text for s in ok.kept] == ["The chainage of 7145 is 84.88."]
+    assert verify([seg("Yes, the limit is 7145.", 7)], page, "is the limit 7145").abstain
+    assert verify([seg("The chainage of 7145 is 84.88.", 7)], page).abstain
