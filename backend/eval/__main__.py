@@ -217,9 +217,12 @@ def cmd_answers(args) -> None:
         sys.exit("No answer provider is configured (add a key to backend/.env).")
     if not args.yes:
         sys.exit("Nothing was sent. Check the estimate above, then re-run with --yes to call the answer model.")
-    rows = answers.run(qs, args.scope, args.route, args.pause)
+    path = _out(f"answers-{args.split}-{args.scope}")
+    partial = path.with_suffix(".partial.json")
+    rows = answers.run(qs, args.scope, args.route, args.pause,
+                       save=lambda rs: partial.write_text(json.dumps(rs, ensure_ascii=False), encoding="utf8"))
+    partial.unlink(missing_ok=True)
     summary = answers.summarize(rows)
-    path = _out(f"answers-{args.split}")
     meta["peak_rss_mb"] = runtime.peak_rss_mb()
     path.write_text(json.dumps({"meta": meta, "estimate": est, "summary": summary, "questions": rows},
                                ensure_ascii=False, indent=1), encoding="utf8")
@@ -275,7 +278,9 @@ def cmd_claims(args) -> None:
     result = {**claims.summary(cases), "cases": [{k: v for k, v in c.items() if not k.startswith("passage")} for c in cases],
               "meta": {"command": runtime.command(), "commit": runtime.git_commit(), "date": runtime.now(),
                        "machine": runtime.machine(), "note": data.AI_NOTE}}
-    _out("claims").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf8")
+    path = _out("claims")
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf8")
+    path.with_suffix(".md").write_text(claims.markdown(result), encoding="utf8")
     print(json.dumps({k: v for k, v in result.items() if k not in ("cases", "meta")}, indent=1))
 
 

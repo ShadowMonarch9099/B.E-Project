@@ -96,32 +96,43 @@ def score(q: dict, res: dict, docs: dict[str, dict]) -> dict:
     return {"id": q["id"], "question": q["question"], "slice": q.get("slice"), "lang": q.get("lang"),
             "answerable": bool(q.get("answerable")), "kind": kind, "status": msg.get("status"),
             "answered": answered, "abstained": kind == "abstain", "error": payload.get("code") if kind == "error" else None,
-            "answer": msg.get("content"), "cited_pages": sorted([list(p) for p in cited]),
+            "answer": msg.get("content"), "sentence_rows": payload.get("sentences"), "cited_pages": sorted([list(p) for p in cited]),
             "gold": sorted([list(p) for p in gold]), "citation_precision": precision, "citation_recall": recall,
             "sentences": v.get("sentences"), "removed": (v.get("sentences") or 0) - (v.get("kept") or 0),
-            "lang_match": f.get("lang_match"), "script_match": f.get("script_match"), "repair": f.get("repair"),
+            "doubt": v.get("doubt"), "lang_match": f.get("lang_match"), "script_match": f.get("script_match"), "repair": f.get("repair"),
             "served_by": (res["log"].get("llm") or {}).get("served_by"),
             "fallback_used": (res["log"].get("llm") or {}).get("fallback_used"),
             "usage": (res["log"].get("llm") or {}).get("usage") or {}, "latency_ms": res["log"].get("latency_ms") or {}}
 
 
 def run(questions: list[dict], scope: str = "document", route: str | None = None, pause_s: float = 0.0,
-        progress=print) -> list[dict]:
+        progress=print, save=None) -> list[dict]:
+    return asyncio.run(_run(questions, scope, route, pause_s, progress, save))  # one loop: the HTTP client keeps connections
+
+
+async def _run(questions, scope, route, pause_s, progress, save) -> list[dict]:
     docs = data.documents()
     rows = []
+    if scope != "document":  # the same questions as the retrieval runs over the whole collection
+        questions = [q for q in questions if not q.get("needs_document")]
     for i, q in enumerate(questions, start=1):
         base = docs.get(q.get("sha256") or "")
         if scope == "document" and base is None:
             continue
-        res = asyncio.run(_ask_one(q["question"], base["doc_id"] if scope == "document" else None, route))
-        rows.append(score(q, res, docs))
+        for wait in (20, 40, 60, 90, None):  # free tiers limit requests per minute; that is not the system's answer
+            res = await _ask_one(q["question"], base["doc_id"] if scope == "document" else None, route)
+            row = score(q, res, docs)
+            if row["kind"] != "error" or wait is None:
+                break
+            await asyncio.sleep(wait)
+        rows.append(row)
+        if save:
+            save(rows)
         if progress:
             r = rows[-1]
             progress(f"  {i}/{len(questions)} {r['kind']}/{r['status']} cited {r['cited_pages']} gold {r['gold']}")
         if pause_s:
-            import time
-
-            time.sleep(pause_s)  # free tiers limit tokens per minute
+            await asyncio.sleep(pause_s)
     return rows
 
 

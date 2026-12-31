@@ -2011,3 +2011,21 @@ dd {
     display: none;
   }
 }
+
+/* "Check this sentence": the cited page may not support it. Same dashed language as an unsure scan. */
+.sentence-check {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px dashed currentColor;
+  border-radius: 3px;
+  font-family: var(--body);
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.msg-note--check {
+  margin: 0 0 10px;
+  padding-left: 10px;
+  border-left: 2px dashed currentColor;
+}

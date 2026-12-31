@@ -8,10 +8,8 @@
    and a part of a passage number such as "2026" of "2026-27" counts). A number written
    differently from the passage ("13,27.74" for "१३२७.७४") is rewritten as the passage has it;
    a sentence with a number found in none of its passages is removed. Single digits and numbers
-   written in words are not checked. The pretrained NLI model could not tell "तीन लाख" from
-   "पाच लाख"; this check catches wrong figures without a model.
-3. Optional NLI check (SAKSHYA_NLI=on): each remaining sentence must be entailed by at least
-   one of the passages it cites (app/ml/nli.py); sentences that are not are removed too.
+   written in words are not checked.
+3. Sentences that pass can still be doubtful; doubt.py marks those for the reader.
 4. If no sentence survives, or fewer than a third of them do, the answer becomes an
    abstention: the model's text was not supported well enough by the passages.
 """
@@ -22,7 +20,6 @@ from dataclasses import asdict, dataclass, field
 from ..ingest.chunking import sentence_spans
 from ..ingest.normalize import to_ascii_digits, to_devanagari_digits
 from ..llm.base import Citation, Segment
-from ..ml import nli as nli_mod
 
 MIN_KEPT_SHARE = 1 / 3
 _WORDS = re.compile(r"[^\W\d_]{2,}", re.UNICODE)
@@ -33,9 +30,8 @@ class Sentence:
     text: str
     citations: list[Citation] = field(default_factory=list)
     kept: bool = True
-    reason: str | None = None  # why it was removed: "no_citation", "number_not_in_passage", "not_entailed"
+    reason: str | None = None  # why it was removed: "no_citation", "number_not_in_passage"
     numbers_fixed: list[tuple[str, str]] = field(default_factory=list)  # (as written, as the passage has it)
-    entailment: float | None = None
 
     @property
     def chunk_ids(self) -> list[int]:
@@ -47,7 +43,6 @@ class Verification:
     sentences: list[Sentence]
     abstain: bool
     reason: str | None
-    nli: bool
 
     @property
     def kept(self) -> list[Sentence]:
@@ -59,10 +54,9 @@ class Verification:
 
     def as_log(self) -> dict:
         return {"sentences": len(self.sentences), "kept": len(self.kept), "abstain": self.abstain,
-                "reason": self.reason, "nli": self.nli,
-                "removed": [{"text": s.text, "reason": s.reason, "entailment": s.entailment} for s in self.removed],
-                "numbers_fixed": [list(f) for s in self.kept for f in s.numbers_fixed],
-                "entailment": [s.entailment for s in self.kept]}
+                "reason": self.reason,
+                "removed": [{"text": s.text, "reason": s.reason} for s in self.removed],
+                "numbers_fixed": [list(f) for s in self.kept for f in s.numbers_fixed]}
 
 
 def split_sentences(segments: list[Segment]) -> list[Sentence]:
@@ -131,44 +125,25 @@ def check_numbers(sentence: Sentence, passages: dict[int, str]) -> None:
     sentence.text = text
 
 
-def verify(segments: list[Segment], passages: dict[int, str], use_nli: bool | None = None) -> Verification:
-    """`passages`: chunk id -> passage text, for the number and NLI checks."""
-    use_nli = nli_mod.NLI_ON if use_nli is None else use_nli
+def verify(segments: list[Segment], passages: dict[int, str]) -> Verification:
+    """`passages`: chunk id -> passage text, for the number check."""
     sentences = split_sentences(segments)
     for s in sentences:
         if not s.citations:
             s.kept, s.reason = False, "no_citation"
         else:
             check_numbers(s, passages)
-    if use_nli:
-        pairs, owners = [], []
-        for idx, s in enumerate(sentences):
-            if not s.kept:
-                continue
-            for cid in s.chunk_ids:
-                if cid in passages:
-                    pairs.append((passages[cid], s.text))
-                    owners.append(idx)
-        if pairs:
-            scores = nli_mod.get_nli().entailment(pairs)
-            best: dict[int, float] = {}
-            for idx, score in zip(owners, scores):
-                best[idx] = max(score, best.get(idx, 0.0))
-            for idx, score in best.items():
-                sentences[idx].entailment = round(score, 4)
-                if score < nli_mod.THRESHOLD:
-                    sentences[idx].kept, sentences[idx].reason = False, "not_entailed"
     kept = [s for s in sentences if s.kept]
     if not kept:
-        return Verification(sentences, True, "No sentence of the answer was supported by a cited passage.", use_nli)
+        return Verification(sentences, True, "No sentence of the answer was supported by a cited passage.")
     if len(kept) / len(sentences) < MIN_KEPT_SHARE:
         return Verification(sentences, True, f"Only {len(kept)} of {len(sentences)} sentences were supported "
-                                             "by a cited passage.", use_nli)
-    return Verification(sentences, False, None, use_nli)
+                                             "by a cited passage.")
+    return Verification(sentences, False, None)
 
 
 def sentence_view(s: Sentence) -> dict:
-    return {"text": s.text, "chunk_ids": s.chunk_ids, "entailment": s.entailment,
+    return {"text": s.text, "chunk_ids": s.chunk_ids,
             **({"reason": s.reason} if s.reason else {})}
 
 

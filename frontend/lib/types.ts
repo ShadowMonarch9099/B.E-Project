@@ -198,7 +198,7 @@ export interface AnswerSentence {
   text: string;
   original: string | null; // the model's text before a language/script repair
   devanagari: string | null; // the "Show in Devanagari" view of a romanized answer
-  entailment: number | null;
+  check?: boolean; // the cited page may not support this sentence (backend/app/answer/doubt.py)
   citations: Citation[];
 }
 
@@ -224,7 +224,8 @@ export interface AnswerPayload {
   status: "complete" | "cut_short" | "refused";
   model: string;
   fallback_used: boolean;
-  verification?: { nli: boolean; kept: number; removed: number; numbers_fixed?: [string, string][] };
+  off_question?: boolean; // no sentence is close to what was asked
+  verification?: { kept: number; removed: number; numbers_fixed?: [string, string][] };
   refusal_category: string | null;
   route: string;
   gate: Gate;

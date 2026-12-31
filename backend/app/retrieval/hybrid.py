@@ -337,8 +337,13 @@ def _retrieve(question: str, doc_ids: list[str] | None, route: str | None = "hyb
         ocr_top = _ocr_of(top_dense)
         feats = features(analysis, doc_ids, [ocr_top.get(cid) for cid in top_dense])
         if route is None:
-            model = learned.load("router") if (router or learned.ROUTER_MODE) == "learned" else None
-            decision = choose_learned(model, feats, probes) if model else choose(feats, probes)
+            mode = router or learned.ROUTER_MODE
+            model = learned.load("router") if mode == "learned" else None
+            if mode == "hybrid":
+                decision = Decision("hybrid", "always_hybrid", "Every question uses the hybrid route (SAKSHYA_ROUTER=hybrid).",
+                                    feats, probes)
+            else:
+                decision = choose_learned(model, feats, probes) if model else choose(feats, probes)
         else:
             decision = Decision(route, "forced", "The route was set by the request.", feats, probes)
         route = decision.route

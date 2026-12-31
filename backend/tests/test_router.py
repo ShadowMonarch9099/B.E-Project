@@ -81,6 +81,11 @@ def test_the_router_chooses_and_records_its_probes(doc_id):
     assert r.chunks[r.top[0].chunk_id].page_no == 2
 
 
+def test_always_hybrid_still_records_the_probes(doc_id):
+    r = retrieve("What is the hostel fee for 2024?", [doc_id], route=None, router="hybrid")
+    assert (r.route, r.decision.rule) == ("hybrid", "always_hybrid") and set(r.decision.probes) == {"direct", "translate", "hybrid"}
+
+
 def test_the_decision_reaches_the_log_and_the_answer_payload(doc_id):
     with TestClient(app) as c:
         conv = c.post("/api/conversations", json={"doc_id": doc_id}).json()

@@ -9,7 +9,7 @@ answer page (nDCG@10); the route with the highest prediction wins, and a near-ti
 cheaper route. Gate: logistic regression over the reranker's scores and the agreement of the routes
 gives P(the passages hold the answer); below the threshold the app abstains.
 
-SAKSHYA_ROUTER = learned | rules and SAKSHYA_GATE = learned | fixed choose between them and the
+SAKSHYA_ROUTER = learned | rules | hybrid (no choosing) and SAKSHYA_GATE = learned | fixed choose between them and the
 hand-written rules / fixed threshold; the defaults follow the evaluation (docs/results).
 """
 

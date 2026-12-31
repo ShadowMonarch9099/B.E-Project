@@ -73,15 +73,6 @@ def make() -> None:
     asyncio.run(_make())
 
 
-def _windows(text: str, size: int = 3) -> list[str]:
-    """Every run of three sentences: an NLI model trained on short premises misses a fact inside a long page."""
-    from app.ingest.chunking import sentence_spans
-
-    parts = [text[s:e].strip() for s, e in sentence_spans(text)]
-    parts = [p for p in parts if p] or [text]
-    return [" ".join(parts[i:i + size]) for i in range(0, max(1, len(parts) - size + 1))]
-
-
 def _cases(limit: int | None = None) -> list[dict]:
     """Each claim with the passage (indexed chunk) that holds its question's evidence."""
     docs = data.documents()
@@ -118,6 +109,7 @@ def _auc(pos: list[float], neg: list[float]) -> float | None:
 def score_all(cases: list[dict], progress=print) -> None:
     """Adds c["scores"][check][right|wrong|other]."""
     from app.answer.verify import Citation, Sentence, check_numbers
+    from app.answer.doubt import together, windows
     from app.ml.nli import get_nli
     from app.ml.reranker import get_reranker
     from app.ml.translate import get_translator
@@ -134,14 +126,15 @@ def score_all(cases: list[dict], progress=print) -> None:
             nums.append(1.0 if s.kept else 0.0)
         sc["numbers"] = dict(zip(kinds, nums))
         sc["nli"] = dict(zip(kinds, nli.entailment([(c["passage"], t) for t in texts])))
-        wins = _windows(c["passage"])
+        wins = windows(c["passage"])
         flat = nli.entailment([(w, t) for t in texts for w in wins])
         sc["nli windows"] = {k: max(flat[j * len(wins):(j + 1) * len(wins)]) for j, k in enumerate(kinds)}
         en = texts if c["lang"] == "en" else get_translator().to_english(texts, c["lang"])
         source = c["passage_en"] or c["passage"]
-        wins = _windows(source)
+        wins = windows(source)
         flat = nli.entailment([(w, t) for t in en for w in wins])
         sc["nli english windows"] = {k: max(flat[j * len(wins):(j + 1) * len(wins)]) for j, k in enumerate(kinds)}
+        sc["app: support"] = {k: together(sc["nli windows"][k], sc["nli english windows"][k]) for k in kinds}
         sc["relevance"] = dict(zip(kinds, reranker.score(c["question"], texts)))
         c["scores"] = sc
         if i % 50 == 0:
@@ -169,3 +162,34 @@ def summary(cases: list[dict]) -> dict:
             rows[lang] = row
         out["checks"][check] = rows
     return out
+
+
+NAMES_OUT = {"numbers": "Figure check (in the app: removes)", "nli": "NLI, whole passage", "nli windows": "NLI, three-sentence windows",
+             "nli english windows": "NLI, windows, in English", "app: support": "NLI, both languages averaged (in the app: marks)",
+             "relevance": "Close to the question (in the app: marks)"}
+
+
+def markdown(result: dict) -> str:
+    """The table for docs/results."""
+    cases = result["cases"]
+    test = [c for c in cases if c["split"] == "test"]
+    pct = lambda v: "–" if v is None else f"{v:.0%}"  # noqa: E731
+    out = ["# Can the checks tell a right answer sentence from a wrong one?", "", f"> {data.AI_NOTE}", "",
+           f"- **Command:** `{result['meta']['command']}` · **date:** {result['meta']['date']}",
+           f"- **Claims:** `bench/claims.jsonl`; thresholds lose 5% of right sentences on the {result['tuned_on']} train and dev claims; "
+           f"the table is the {result['tested_on']} test claims", "",
+           "| Check | Right sentences hit | One fact altered: caught | in English | in Hindi | in Marathi | True but off the question: caught |",
+           "| --- | --- | --- | --- | --- | --- | --- |"]
+    for check, rows in result["checks"].items():
+        lang = [pct(rows[x]["wrong_caught"]) if x in rows else "–" for x in ("en", "hi", "mr")]
+        out.append(f"| {NAMES_OUT.get(check, check)} | {pct(rows['all']['right_lost'])} | {pct(rows['all']['wrong_caught'])} | "
+                   + " | ".join(lang) + f" | {pct(rows['all']['other_caught']) if check == 'relevance' else '–'} |")
+    tau = result["checks"]["app: support"]["all"]["threshold"]
+    hit = lambda c, k: c["scores"]["app: support"][k] < tau or c["scores"]["numbers"][k] < 0.5  # noqa: E731
+    row = [pct(float(np.mean([hit(c, "wrong") for c in test if x in ("all", c["lang"])]))) for x in ("all", "en", "hi", "mr")]
+    out.append(f"| **Figure check and both-language NLI together** | {pct(float(np.mean([hit(c, 'right') for c in test])))} | "
+               + " | ".join(row) + " | – |")
+    out += ["", "The last column is for the question check alone: the others compare a sentence with the passage it cites, and an "
+            "off-question sentence really is on the page it cites. Its test claims are fewer "
+            f"({sum(bool(c.get('other')) for c in test)}), because not every document has a second question in the same language."]
+    return "\n".join(out) + "\n"

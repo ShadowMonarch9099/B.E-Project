@@ -25,6 +25,7 @@ from ..ingest.normalize import script_of
 from ..llm import get_provider
 from ..llm.base import AnswerRequest, AnswerResult, Passage, ProviderError, Turn
 from ..retrieval.chunks import ChunkInfo, load_chunks
+from .doubt import Doubt, check as check_doubt
 from .fidelity import apply_rewrite, check_and_repair, language_instruction
 from .verify import Verification, verify
 from ..retrieval.hybrid import GATE_TAU, TOP_K, TOP_N, WEIGHTS, Retrieval
@@ -141,7 +142,7 @@ def routing_view(r: Retrieval) -> dict | None:
             "views": a.views() if a else {}, "numbers": a.numbers if a else []}
 
 
-def _answer_payload(result: AnswerResult, r: Retrieval, v: Verification, fid, chunks: dict) -> dict:
+def _answer_payload(result: AnswerResult, r: Retrieval, v: Verification, fid, chunks: dict, doubt: Doubt) -> dict:
     """The verified answer: kept sentences (after any language/script repair) with citations."""
     sentences = []
     for i, sent in enumerate(v.kept):
@@ -152,16 +153,26 @@ def _answer_payload(result: AnswerResult, r: Retrieval, v: Verification, fid, ch
                 cits.append(citation_view(chunks[c.chunk_id], c.cited_text))
         sentences.append({"text": fid.texts[i], "original": sent.text if fid.repair else None,
                           "devanagari": fid.devanagari[i] if fid.devanagari else None,
-                          "entailment": sent.entailment, "citations": cits})
+                          "check": doubt.weak(i), "citations": cits})
     return {"kind": "answer", "sentences": sentences,
             "removed": [{"text": x.text, "reason": x.reason} for x in v.removed],
-            "fidelity": fid.as_log(), "verification": {"nli": v.nli, "kept": len(v.kept),
+            "fidelity": fid.as_log(), "off_question": doubt.off_question,
+            "verification": {"kept": len(v.kept),
                                                         "removed": len(v.removed),
                                                         "numbers_fixed": [list(f) for x in v.kept
                                                                           for f in x.numbers_fixed]},
             "status": result.status, "model": result.model, "fallback_used": result.fallback_used,
             "refusal_category": result.refusal_category, "route": r.route, "gate": r.gate.as_dict(),
             "routing": routing_view(r)}
+
+
+def _doubt(r: Retrieval, v: Verification, fid, chunks: dict, intent: str) -> Doubt:
+    """Which sentences deserve a "check" mark (doubt.py). A question about the whole document has no one right
+    sentence, so its answer is not compared with the question."""
+    a = r.analysis
+    views = [r.question] + ([a.devanagari] if a and a.devanagari else [])
+    cited = [[(chunks[c].text_norm, chunks[c].text_en) for c in s.chunk_ids if c in chunks] for s in v.kept]
+    return check_doubt(views, fid.devanagari or fid.texts, a.lang if a else None, cited, judge_question=intent != "overview")
 
 
 def _retrieval_view(r: Retrieval) -> dict:
@@ -317,16 +328,19 @@ async def ask(conversation_id: str, question: str, route: str | None = None) -> 
             fidelity_log = fid.as_log()
             cited = {c.chunk_id for x in v.kept for c in x.citations}
             chunks = {**r.chunks, **load_chunks([cid for cid in cited if cid not in r.chunks])}
-            payload = _answer_payload(result, r, v, fid, chunks)
+            t_d = time.perf_counter()
+            doubt = await to_thread.run_sync(lambda: _doubt(r, v, fid, chunks, found.intent.kind))
+            verification_log["doubt"], latency_doubt = doubt.as_log(), (time.perf_counter() - t_d) * 1000
+            payload = _answer_payload(result, r, v, fid, chunks, doubt)
             content, status = " ".join(fid.texts), result.status
-            latency_fidelity = (time.perf_counter() - t_f) * 1000
+            latency_fidelity = (time.perf_counter() - t_f) * 1000 - latency_doubt
     latency = {**r.latency_ms, "llm_first_token": round(first_token or 0, 1), "llm_total": llm_ms,
                "total": round((time.perf_counter() - t0) * 1000, 1)}
     payload["understanding"] = understanding
     if verification_log:
         latency["verify"] = round(latency_verify, 1)
     if fidelity_log:
-        latency["fidelity"] = round(latency_fidelity, 1)
+        latency["fidelity"], latency["doubt"] = round(latency_fidelity, 1), round(latency_doubt, 1)
     log_id = await to_thread.run_sync(lambda: _write_log(
         **base_log, abstained=status == "abstained", llm_called=True, llm=llm_log,
         verification=verification_log, fidelity=fidelity_log, latency_ms=latency))

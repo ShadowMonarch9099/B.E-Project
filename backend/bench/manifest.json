@@ -1,6 +1,6 @@
 {
   "name": "Sakshya-Bench",
-  "version": "v1 (documents collected 2026-10-03; questions being annotated)",
+  "version": "v1 (79 documents, collected 2026-10-03 and 2026-12-30; 399 AI-written, AI-checked questions)",
   "documents": [
     {
       "id": "mh-gr-01",

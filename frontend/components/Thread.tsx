@@ -148,11 +148,17 @@ function Answer({ payload, onOpen, showFile }: { payload: AnswerPayload; onOpen:
   const removed = payload.removed ?? [];
   return (
     <>
+      {payload.off_question && <p className="msg-note msg-note--check">This may not answer your question. Check the page before you use it.</p>}
       <p className="answer-text">
         {parts.map((x, i) => (
           <span key={i} className="answer-seg" title={x.original ? `As the model wrote it: ${x.original}` : undefined}>
             {devanagari && x.devanagari ? x.devanagari : x.text}
             {x.citations.length > 0 && <CiteChips citations={x.citations} onOpen={onOpen} showFile={showFile} />}
+            {"check" in x && x.check && (
+              <span className="sentence-check" title="Sakshya could not confirm this sentence from the page it cites. Compare them before you use it.">
+                check this sentence
+              </span>
+            )}
             {payload.sentences && i < parts.length - 1 ? " " : ""}
           </span>
         ))}

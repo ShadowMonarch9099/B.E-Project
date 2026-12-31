@@ -36,7 +36,7 @@ def test_markers_become_per_sentence_citations():
 def test_uncited_sentences_are_removed_by_the_verifier():
     segs = oc.parse_cited("Here is what the documents say. The annual income limit is three lakh rupees [2].",
                           {1: 11, 2: 12}, {11: P1, 12: P2})
-    v = verify(segs, {11: P1.text, 12: P2.text}, use_nli=False)
+    v = verify(segs, {11: P1.text, 12: P2.text})
     assert [s.text for s in v.kept] == ["The annual income limit is three lakh rupees."]
     assert v.removed[0].reason == "no_citation"
 

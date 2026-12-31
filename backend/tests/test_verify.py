@@ -11,6 +11,7 @@ from app.db import QueryLog, session_scope
 from app.llm import get_provider
 from app.llm.base import AnswerResult, Citation, Segment
 from app.main import app
+from app.answer import doubt
 from app.ml import nli as nli_mod
 from app.retrieval.query import QueryAnalysis
 from tests.helpers import native_pdf
@@ -48,17 +49,34 @@ def test_too_few_supported_sentences_also_abstain():
     assert v.abstain and "1 of 4" in v.reason
 
 
-def test_nli_removes_sentences_their_passage_does_not_entail(monkeypatch):
-    class FakeNli:
-        def entailment(self, pairs):
-            return [0.9 if "three lakh" in h and "three lakh" in p else 0.1 for p, h in pairs]
+class FakeNli:
+    def entailment(self, pairs):
+        return [0.9 if "three lakh" in h and "three lakh" in p else 0.01 for p, h in pairs]
 
+
+def test_a_sentence_its_page_does_not_support_is_marked(monkeypatch):
     monkeypatch.setattr(nli_mod, "get_nli", lambda: FakeNli())
-    passages = {7: "The annual income must not exceed three lakh rupees.", 8: "The office opens at ten."}
-    v = verify([seg("The limit is three lakh rupees.", 7), seg(" The scheme ends next year.", 8)], passages,
-               use_nli=True)
-    assert [s.text for s in v.kept] == ["The limit is three lakh rupees."]
-    assert v.removed[0].reason == "not_entailed" and v.removed[0].entailment == 0.1
+    monkeypatch.setattr(nli_mod, "DOUBT_ON", True)
+    page = "The office opens at ten. It closes at five. The clerk keeps the register. The limit is three lakh rupees."
+    d = doubt.check(["What is the income limit in rupees?"], ["The limit is three lakh rupees.", "The scheme ends next year."],
+                    "en", [[(page, None)], [(page, None)]])
+    assert [d.weak(0), d.weak(1)] == [False, True] and not d.off_question
+
+
+def test_an_answer_about_something_else_is_marked_and_a_failure_marks_nothing(monkeypatch):
+    monkeypatch.setattr(nli_mod, "get_nli", lambda: FakeNli())
+    monkeypatch.setattr(nli_mod, "DOUBT_ON", True)
+    ask = (["When must farmers pay the electricity bill?"], ["The limit is three lakh rupees."], "en",
+           [[("The limit is three lakh rupees.", None)]])
+    assert doubt.check(*ask).off_question
+    assert not doubt.check(*ask, judge_question=False).off_question  # a question about the whole document
+
+    def broken():
+        raise OSError("the model is missing")
+
+    monkeypatch.setattr(nli_mod, "get_nli", broken)
+    d = doubt.check(*ask)
+    assert not d.weak(0) and not d.off_question
 
 
 def test_fidelity_reports_a_match_without_repairing():
@@ -169,13 +187,13 @@ def test_numbers_must_come_from_the_cited_passage():
     passage = {7: "सि.स.नं. २०८०६ पै. (गट नं. ६७८ पैकी) १३२७.७४ चौ.मी. क्षेत्र. सन २०२६-२७ करीता २१ उमेदवार."}
     seg = lambda text: Segment(text, [Citation(7, "")])  # noqa: E731
     # the live answer of 2026-10-04: right value, wrong grouping -> rewritten as the page has it
-    v = verify([seg("The acquisition is for 13,27.74 sq m of C.T.S. No. 20806 at Shahapur.")], passage, use_nli=False)
+    v = verify([seg("The acquisition is for 13,27.74 sq m of C.T.S. No. 20806 at Shahapur.")], passage)
     assert v.kept[0].text == "The acquisition is for 1327.74 sq m of C.T.S. No. 20806 at Shahapur."
     assert v.kept[0].numbers_fixed == [("13,27.74", "1327.74")]
     # a figure the passage does not have -> removed
-    v = verify([seg("21 candidates were selected. "), seg("19 places are vacant.")], passage, use_nli=False)
+    v = verify([seg("21 candidates were selected. "), seg("19 places are vacant.")], passage)
     assert [s.text for s in v.kept] == ["21 candidates were selected."]
     assert v.removed[0].reason == "number_not_in_passage"
     # Devanagari digits stay Devanagari; part of "2026-27" counts; single digits are not checked
-    v = verify([seg("२०२६ साठी २१ उमेदवारांची निवड झाली, 3 जागा राखीव.")], passage, use_nli=False)
+    v = verify([seg("२०२६ साठी २१ उमेदवारांची निवड झाली, 3 जागा राखीव.")], passage)
     assert v.kept and v.kept[0].text.startswith("२०२६ साठी २१")
