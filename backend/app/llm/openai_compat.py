@@ -61,7 +61,7 @@ class Preset:
 # SAKSHYA_LOCAL_LLM=on, needs no key, and nothing leaves the machine while it answers. A laptop CPU
 # reads the passages slowly, hence the long timeout; a server that is not running fails at once.
 LOCAL = Preset("local", "this computer", os.environ.get("SAKSHYA_LOCAL_URL", "http://127.0.0.1:8081/v1"), "",
-               "SAKSHYA_LOCAL_MODEL", "gemma-3-4b-it",
+               "SAKSHYA_LOCAL_MODEL", "gemma-4-e2b-it",
                timeout_s=float(os.environ.get("SAKSHYA_LOCAL_TIMEOUT", "240")))
 
 

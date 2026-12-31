@@ -428,15 +428,17 @@ Slide-by-slide changes to turn `BE_RAG_Review1_Redesigned.pptx` into the Review 
 ## 15. Open items
 
 1. **Done 2026-12-31.** Papers re-downloaded and §12.1 checked against them. Paper 1's PDF is still missing from the folder.
-2. **Illustrative numbers.** All example documents, amounts and scores in `docs/sakshya.html` are illustrative. Replace them with real results from Sakshya-Bench before showing them as findings.
-3. **Rebuild the deck** from §14.
-4. **Regenerate the synopsis PDF** (`create_rag_project_pdfs.ps1`) if the guide wants the synopsis updated to match this plan; the enhanced synopsis is already mostly consistent, except the reference list (add papers 2, 5 and the tools in §12.2).
+2. **Illustrative numbers.** The example amounts and scores in `docs/sakshya.html` stay illustrative. Quote `docs/results/` instead.
+3. **Done 2026-12-31.** Final deck: `Sakshya_Review3_Final.pptx`.
+4. **Done 2026-12-31.** Synopsis: `Sakshya_Synopsis_Dec2026`. Report and paper draft: `Sakshya_Project_Report`, `Sakshya_Paper_Draft`.
 5. **Add collaborators** (teammate and guide) to the GitHub repository.
-6. **Annotate Sakshya-Bench** (§8.2): about 400 questions at `/annotate`, by hand, with the 15% second annotation. None exist yet, so no benchmark number exists yet. Then run `python -m app.bench facts`, `splits` and `freeze` **before** any tuning, and re-choose τ on dev (`python -m eval tau`).
-7. **Document gaps in the collection** (§8.1): no English university circulars, gazette notifications or NPTEL notes yet (the SPPU site's notice links were dead or scanned); 67 documents from GRs, collectorate notices, NHM ASHA modules and the Constitution. The Constitution PDF from the Legislative Department holds only the English text of its diglot edition.
-8. **Answer providers:** add the Groq / OpenRouter / NVIDIA NIM keys to `backend/.env`, confirm the model on each with `python -m app.llm models`, and run the live smoke test (`SAKSHYA_LIVE_LLM=1`). Then `python -m eval cost` and, after agreeing the spend, `python -m eval answers` on dev for citation-format compliance per model (§7.3's pilot).
-9. **Speed on CPU:** on the team laptop (x64 Python emulated on Snapdragon X Elite) indexing the 67 documents (2,283 pages) is slow, mostly OCR and NLLB translation for the English shadow index (which now runs only when nothing else is being indexed). Measure it per stage, and consider IndicTrans2-distilled or a smaller beam for the shadow index.
-10. **Optional installs** on the team laptop: LibreOffice (DOCX page citations; the Docker image has it) and an `HF_TOKEN` for IndicTrans2.
+6. **Built by AI, still to be verified by people.** Check the 65 questions listed under `for_people` first (see `docs/annotation_guideline.md`), then fill in the answer rating sheet for correctness and fluency.
+7. **Done 2026-12-31.** Document gaps filled: 79 documents in the manifest.
+8. **Done.** NVIDIA NIM wrote the test answers. The OpenRouter key's allowance is used up, and Groq's free tier allows few requests a day.
+9. **Measured 2026-12-31** on the laptop (`docs/results/speed.md`). The GPU notebook `notebooks/t4_speed.ipynb` has still to be run on Colab.
+10. **Partly solved.** Microsoft Word gives DOCX pages on Windows. An `HF_TOKEN` for IndicTrans2 is still optional.
+11. **Choose a licence** for the code and the benchmark. The repository has none, so others may read it but not reuse it.
+12. **Tables.** Figures taken from the wrong row are the most common mistake. Reading tables as rows and columns is the first improvement to make.
 
 
 ---
@@ -520,3 +522,25 @@ N4's promise is unchanged: every sentence shown needs a citation, and every figu
 **Speed.** Reranker scores are cached per question and passage and batched by length, and fewer passages are reranked in the second search. 8-bit quantization of the reranker was tried and dropped: it was slower on this laptop and changed the scores.
 
 **How it was checked.** `python -m eval vague` on 68 pilot questions (`backend/eval/pilot/vague.jsonl`), reported in `docs/results/vague-pilot.md`. They were written and checked against the pages by an AI assistant, no person has verified them, and the feature was tuned on them, so they are a development check, **not** Sakshya-Bench and not an accuracy figure.
+
+### 2026-12-31 · Benchmark built with AI; router, gate and checks decided by measurement
+
+**Benchmark.** §8.2 asked for about 400 questions verified by people. The team had no time to write them, so language models wrote 399 questions, a second model annotated the 341 answerable ones again, and an AI assistant dropped 61 drafts. **This departs from §8.2's rule that a person verifies every question.** Every report says so, and 65 questions are marked for the team to verify. The agreement figures (page κ 0.86, span token-F1 0.75) are between two models. Document gaps (§8.1) were filled with university circulars, gazettes and NPTEL notes: 79 documents, 74 with questions. How the questions were made and what was fixed before the test: [annotation_guideline.md](annotation_guideline.md).
+
+**Router (N1).** Built as boosted regression trees, one per route, and trained on the training split. It was the app's default before the test was run, because it was never worse on dev. On the test split it was no better than the rules or than always using the hybrid route (nDCG@10 0.789, 0.794, 0.798). H2 is not supported. `SAKSHYA_ROUTER=hybrid` turns routing off.
+
+**Gate (N4).** A logistic regression over twelve signals was no better than the fixed threshold on dev and blocked 13 of 79 good test questions against 3. The threshold τ = 0.15 stays.
+
+**Doubtful sentences (N4).** The NLI check failed on Marathi when it read whole passages. Asked in three-sentence windows, in both the original language and English, it finds altered Marathi sentences 43% of the time instead of 10%. A reranker score of the sentence against the question finds true but off-question answers. Neither is reliable enough to delete text, so the app marks sentences instead (`backend/app/answer/doubt.py`). §6.7 step 3 said "remove".
+
+**OCR-aware weighting (N3).** It changed no final list on the test split, because the reranker reorders the candidates. H4 is not supported. The code stays; it does no harm.
+
+**Transliteration (N2).** The clearest gain: +0.20 nDCG@10 on our romanized questions, and from 0.21 to 0.73 (Hindi) and 0.11 to 0.64 (Marathi) on IndicQA's romanized questions.
+
+**Reading files.** A page that reads badly is tried in its other orientations. DOCX pages come from Word when LibreOffice is missing, with the words taken from the DOCX itself.
+
+**A bug worth remembering.** The NLI model's weights are stored in half precision, and running them like that on a processor was 15 times slower. It is now loaded in full precision.
+
+**Answers.** On the test split 76% (whole collection) and 79% (one document) of the given answers were rated fully correct by an AI judge. None of 37 unanswerable questions got an invented answer. The marks on doubtful sentences caught 8 of 36 imperfect answers, far below the 60% measured on altered sentences, because a figure from the wrong table row agrees with its page.
+
+**Local model (back to §7.3).** Gemma 4 E2B replaces Gemma 3 4B: 20 of 31 development answers fully correct against 9, in 3.5 s against 12.3 s. Gemma 4 E4B (22) and Qwen 3.5 4B (21) are not clearly better and are three to four times slower. The comparison used 37 AI-written questions and an AI judge, not the human ratings §7.3 asked for.

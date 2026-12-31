@@ -24,9 +24,10 @@ MIN_TAIL_TOKENS = 40
 ABBREVIATIONS = {
     "no", "nos", "dr", "mr", "mrs", "ms", "prof", "sr", "jr", "st", "vs", "etc", "eg", "e.g", "ie", "i.e",
     "art", "arts", "cl", "cls", "sec", "secs", "govt", "dept", "rs", "fig", "figs", "vol", "pp", "co", "ltd",
-    "inc", "hon", "shri", "smt", "ref", "dt", "viz", "approx", "ch", "para", "sl", "dist", "tal", "est",
+    "inc", "hon", "shri", "smt", "ref", "dt", "viz", "approx", "ch", "para", "sl", "dist", "tal", "est", "pvt", "m/s", "messrs",
     "क्र", "क्रं", "सं", "दि", "डॉ", "श्री", "श्रीमती", "प्रा", "मा", "ता", "जि", "नं", "रु", "इ", "वि", "कि",
-    "मि", "ग्रा", "कं", "पृ", "शा", "नि", "उ", "सौ", "कु", "ले", "प्र", "मु", "पो", "पै",  # पै. = पैकी (out of)
+    "मि", "ग्रा", "कं", "पृ", "शा", "नि", "उ", "सौ", "कु", "ले", "प्र", "मु", "पो", "लि", "मे", "पै",  # पै. = पैकी (out of)
+    "एच", "एस", "एम", "एन", "एल", "एफ", "आर", "बी", "सी", "डी", "पी",  # initials spelled out: "एच. स्क्वेअर"
 }
 _BOUNDARY = re.compile(r"[.?!।॥]+[\"'”’)\]]*(?=\s)")
 

@@ -1,0 +1,26 @@
+# Which small model should answer on the laptop?
+
+31 December 2026. Dev split only: 31 answerable and 6 unanswerable questions, spread over English, Hindi, Marathi and Roman letters. Every model got the same question, the same six passages and the same instructions. Its answer then went through the app's own checks. Correctness was rated by an AI judge (`nemotron-3.5-super`), not by people.
+
+```
+python -m eval local-models prepare --n 40
+python -m eval local-models run <the four files>
+python -m eval judge answers eval/results/local-*.json
+```
+
+| Model (4-bit GGUF) | File | Fully correct, of 31 | Partly | Wrong | Declined | Correct in Hindi and Marathi, of 24 | Right language | Median time | 95th percentile | Peak memory |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gemma 3 4B (used until now) | 2.5 GB | 9 | 6 | 6 | 10 | 4 | 85% | 12.3 s | 17.9 s | 7.0 GB |
+| **Gemma 4 E2B (chosen)** | 3.1 GB | 20 | 3 | 5 | 3 | 14 | 91% | **3.5 s** | **7.7 s** | **4.3 GB** |
+| Gemma 4 E4B | 5.0 GB | 22 | 3 | 2 | 4 | 15 | 83% | 9.6 s | 15.1 s | 7.6 GB |
+| Qwen 3.5 4B | 2.7 GB | 21 | 4 | 1 | 5 | 14 | 96% | 14.1 s | 73.5 s | 8.7 GB |
+
+Laptop: Snapdragon X Elite, 16 GB, plugged in, llama.cpp on the processor, reasoning off, one request at a time. Time is for the model alone; searching comes on top. Peak memory includes the model file, which the system can drop from memory when needed.
+
+**Reading it.**
+
+- Gemma 3 was the problem with Hindi and Marathi answers: 4 of 24 fully correct, against 14 or 15 for each of the others.
+- 20, 21 and 22 correct answers out of 31 are too close to tell apart. The choice of Gemma 4 E2B rests on time and memory, which decide whether the app is usable on a 16 GB laptop.
+- E2B gave more wrong answers (5) than Qwen (1) or E4B (2). Where a wrong answer costs more than a slow one, put the E4B file in `data/models/llm/` and set `SAKSHYA_LOCAL_GGUF=E4B`.
+- Questions typed in Roman letters stay the hardest: 1 of 10 fully correct for Gemma 3, 4 or 5 for the others.
+- Of the 6 unanswerable questions, one ("What is the annual untied fund of a VHSNC?") is in fact answered by the document, so the benchmark marks it wrongly. All four models answered it. No model invented a figure for the other five.

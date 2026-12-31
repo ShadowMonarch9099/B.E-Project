@@ -12,16 +12,23 @@ A citation-grounded Retrieval-Augmented Generation system for private English, H
 | File | Description |
 | --- | --- |
 | `Abstract.pdf` | Project abstract |
-| `Multilingual_RAG_Project_Synopsis_Enhanced.pdf` | Project synopsis (current) |
+| `Sakshya_Project_Report.docx` / `.pdf` | **Final project report** (certificate page unsigned) |
+| `Sakshya_Paper_Draft.docx` / `.pdf` | Short paper, draft for the authors to revise |
+| `Sakshya_Synopsis_Dec2026.docx` / `.pdf` | **Project synopsis (current)**, December 2026 |
+| `Multilingual_RAG_Project_Synopsis_Enhanced.pdf` | First synopsis, kept for reference |
 | `Multilingual_RAG_Research_Gaps_Enhanced.pdf` | Literature review and research gaps (current) |
 | `RAG_Project_Detailed_Plan_v2.pdf` | Detailed implementation plan |
-| `Sakshya_Review_Dec2026.pptx` | **Current review presentation** (30 December 2026), with speaker notes |
+| `Sakshya_Review3_Final.pptx` | **Final review presentation** with test results and speaker notes |
+| `Sakshya_Review_Dec2026.pptx` | Earlier review presentation (30 December 2026) |
+| `docs/results/` | Every measured result, with the command that produced it |
+| `backend/bench/` | Sakshya-Bench: the questions, splits and document list |
+| `notebooks/t4_speed.ipynb` | Speed test for a free Colab GPU (not run yet) |
 | `docs/Review2_Plan.md` | **Current project plan (Sakshya) for Review 2.** Supersedes the plan v2 PDF and Review 1 deck where they disagree |
 | `docs/prebuilt_models.md` | Prebuilt models for detection and extraction, mapped to the plan's stages |
 | `docs/sakshya.html` | Review of the plan and the "Sakshya" counter-proposal (open in a browser) |
 | `docs/demo.md` | The four walkthrough scenarios run on real Sakshya-Bench documents |
 
-## The app (Sakshya v0.9)
+## The app (Sakshya v1.0)
 
 What works now, by plan section:
 
@@ -125,9 +132,9 @@ Results go to `backend/eval/results/` (gitignored); reports quoted in the projec
 
 **API keys.** Copy `backend/.env.example` to `backend/.env` and set any of `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY` (or `ANTHROPIC_API_KEY`), then restart the backend. `cd backend && .venv/bin/python -m app.llm models` lists the models each key can use and says whether the configured model is among them (it bills nothing). `backend/.env` is gitignored; keys are read on the server and never sent to the browser or logged. Without a key everything else works (upload, OCR, search, abstention, the viewer), and an answered question explains how to add one. **Privacy:** for each question that passes the evidence gate, the question and its top 6 passages are sent to the provider that answers it, which the ask bar names (decision log, `docs/Review2_Plan.md` §16); nothing else leaves the machine.
 
-**Cost (estimate, not yet measured).** `python -m eval cost` puts a first question at about 1,950 input tokens (6 passages of the indexed collection plus the instructions, counted with the multilingual-E5 tokenizer; provider tokenizers often count Devanagari as 2–3 times more) and about 1,100 output tokens, most of them the reasoning of a model such as gpt-oss. The price depends on the provider and model (see each provider's price page): free tiers cost nothing but are rate-limited; at, for example, $0.15 / $0.60 per million input / output tokens that is about US$0.001 a question (about US$0.40 for 400 questions), and on Claude Opus 5.5 ($4 / $20) about US$0.03. Abstained questions cost nothing. Real token counts are logged in `query_logs.llm.usage`. **Measured on 2026-10-04** (Groq, `openai/gpt-oss-120b`, the four demo questions of `docs/demo.md`, each the first in its conversation): 1,911–2,871 input and 189–542 output tokens per answered question. Time from question to verified answer: 3.7 s (English question over a Marathi scan) to 20 s (Hinglish, which also needs transliteration and translation of the question), measured while the English shadow index was being built in the background; the answer model itself took 1.4–2.0 s.
+**Cost.** On the test split an answer took about 2,800 input and 50 output tokens on average with Nemotron 3 Ultra (whole collection), on NVIDIA's free tier. An earlier estimate: `python -m eval cost` puts a first question at about 1,950 input tokens (6 passages of the indexed collection plus the instructions, counted with the multilingual-E5 tokenizer; provider tokenizers often count Devanagari as 2–3 times more) and about 1,100 output tokens, most of them the reasoning of a model such as gpt-oss. The price depends on the provider and model (see each provider's price page): free tiers cost nothing but are rate-limited; at, for example, $0.15 / $0.60 per million input / output tokens that is about US$0.001 a question (about US$0.40 for 400 questions), and on Claude Opus 5.5 ($4 / $20) about US$0.03. Abstained questions cost nothing. Real token counts are logged in `query_logs.llm.usage`. **Measured on 2026-10-04** (Groq, `openai/gpt-oss-120b`, the four demo questions of `docs/demo.md`, each the first in its conversation): 1,911–2,871 input and 189–542 output tokens per answered question. Time from question to verified answer: 3.7 s (English question over a Marathi scan) to 20 s (Hinglish, which also needs transliteration and translation of the question), measured while the English shadow index was being built in the background; the answer model itself took 1.4–2.0 s.
 
-**Latency on this laptop** (x64 Python under emulation on a Snapdragon X Elite, models loaded): retrieval takes about 0.7 s for an English question and 1.2–2.7 s for a Marathi or romanized one (IndicXlit about 0.5 s, translation about 0.7 s, reranking 0.6–1.1 s). The models load in the background when the backend starts (about a minute; `/api/health` → `models`). An earlier version set `OMP_THREAD_LIMIT=1` for the whole process to keep parallel Tesseract runs single-threaded, which also capped PyTorch and CTranslate2 at one thread and made retrieval about five times slower; the limit now applies to Tesseract only.
+**Latency on this laptop** (x64 Python under emulation on a Snapdragon X Elite, plugged in, 31 December 2026): a median of 8.3 s from question to checked answer with the hosted model and 11.0 s with the local one, over 13 development questions on the whole collection. The first question after a start takes over a minute, because models load; ask one warm-up question before a demo. Details and memory use: [docs/results/speed.md](docs/results/speed.md). An earlier version set `OMP_THREAD_LIMIT=1` for the whole process to keep parallel Tesseract runs single-threaded, which also capped PyTorch and CTranslate2 at one thread and made retrieval about five times slower; the limit now applies to Tesseract only.
 
 **Models** (all used as-is; see `docs/prebuilt_models.md` and the decision log in `docs/Review2_Plan.md` §16): Google Magika (type detection), Tesseract (OCR), multilingual-E5-base (dense retrieval), mmarco-mMiniLMv2 (reranking), [AI4Bharat IndicLID](https://github.com/AI4Bharat/IndicLID) FastText models (language ID; 169 + 229 MB, downloaded on first use to `data/models/indiclid`), [AI4Bharat IndicXlit](https://huggingface.co/ai4bharat/IndicXlit) (transliteration; run in plain PyTorch because the fairseq package does not install on Python 3.11 / Windows), and for translation [IndicTrans2](https://huggingface.co/ai4bharat/indictrans2-indic-en-dist-200M) when `HF_TOKEN` is set for an account that accepted its terms, otherwise [NLLB-200 distilled 600M](https://huggingface.co/facebook/nllb-200-distilled-600M) (CC-BY-NC 4.0), converted to CTranslate2 int8 on first use (2.5 GB download). Of the models, only the small router and gate (boosted trees, `backend/app/retrieval/learned/*.json`) are trained by us.
 
@@ -246,11 +253,13 @@ cd backend
 
 Sakshya can write its answers with an open model on the laptop, so nothing leaves the machine (plan §7.3):
 
-1. Put a [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) build for your machine in `data/models/llama.cpp/` and a GGUF model in `data/models/llm/`. We use Gemma 3 4B Instruct, 4-bit ([`gemma-3-4b-it-Q4_K_M.gguf`](https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF), 2.5 GB; the Gemma terms of use apply). Both folders are gitignored.
+1. Put a [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) build for your machine in `data/models/llama.cpp/` and a GGUF model in `data/models/llm/`. We use **Gemma 4 E2B** Instruct, 4-bit ([`gemma-4-E2B-it-Q4_K_M.gguf`](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF), 3.1 GB, Apache-2.0). Both folders are gitignored.
 2. In `backend/.env` set `SAKSHYA_LOCAL_LLM=on`. The local model then answers first, and any hosted provider with a key is the fallback. Add `SAKSHYA_LLM_PROVIDER=local` to use no hosted provider at all.
 3. Start it from `backend/` with `.venv/bin/python -m app.llm serve` (port 8081, this computer only). On Windows, `start.bat` starts it when the setting is on.
 
-It needs about 3 GB of free RAM on top of the app; close other programs on a 16 GB laptop. In a trial of 8 questions it was clearly weaker than the hosted model, mostly in Marathi and Hindi, so it is off by default. The ask bar says which model writes the answers and whether anything is sent out. What we measured is in [docs/results](docs/results/README.md).
+If the folder holds several models, `SAKSHYA_LOCAL_GGUF=E4B` picks the one whose file name contains "E4B".
+
+It uses up to about 4.3 GB of RAM on top of the app, so close other programs on a 16 GB laptop. We compared four small models on 31 answerable development questions: Gemma 4 E2B got 20 fully right in a median of 3.5 s each, Gemma 3 4B only 9. It is still weaker than the hosted model, mostly on questions typed in Roman letters, so it is off by default. The ask bar says which model writes the answers and whether anything is sent out. The full comparison is in [docs/results/local-models.md](docs/results/local-models.md).
 
 ## Research questions
 
@@ -261,4 +270,4 @@ It needs about 3 GB of free RAM on top of the app; close other programs on a 16 
 
 ## Stack
 
-FastAPI, Next.js, PostgreSQL + pgvector (HNSW), multilingual-E5, BM25 (IndicNLP tokens + character n-grams), a pretrained multilingual cross-encoder reranker, Tesseract OCR (hin, mar, eng), AI4Bharat IndicLID / IndicXlit / IndicTrans2, a small local 4-bit instruct LLM, and a multilingual NLI model that marks doubtful sentences. See `docs/Review2_Plan.md` for details.
+FastAPI, Next.js, PostgreSQL + pgvector (HNSW), multilingual-E5, BM25 (IndicNLP tokens + character n-grams), a pretrained multilingual cross-encoder reranker, Tesseract OCR (hin, mar, eng), AI4Bharat IndicLID / IndicXlit / IndicTrans2, Gemma 4 E2B as the optional local answer model, and a multilingual NLI model that marks doubtful sentences. See `docs/Review2_Plan.md` for details.

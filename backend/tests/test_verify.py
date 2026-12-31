@@ -30,6 +30,13 @@ def test_sentences_take_the_citations_of_the_blocks_they_overlap():
     assert [s.chunk_ids for s in out] == [[], [7], [8]]
 
 
+def test_company_names_do_not_break_a_sentence():
+    text = "The hostel is run by M/s. H. Square Living Pvt. Ltd. from Andheri."
+    assert [s.text for s in split_sentences([seg(text, 7)])] == [text]
+    text = "मे. एच. स्क्वेअर लिव्हिंग प्रा. लि. यांना काम दिले."
+    assert [s.text for s in split_sentences([seg(text, 7)])] == [text]
+
+
 def test_uncited_sentences_are_removed():
     v = verify([seg("Here is the answer. "), seg("The limit is three lakh rupees.", 7), seg(" This is generous.")], {})
     assert not v.abstain and [s.text for s in v.kept] == ["The limit is three lakh rupees."]
