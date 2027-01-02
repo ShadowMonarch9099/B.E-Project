@@ -30,6 +30,8 @@ The backend image has Tesseract (English, Hindi, Marathi), LibreOffice with Deva
 
 ### Run it locally
 
+**On Windows, follow the step-by-step guide in [docs/setup.md](docs/setup.md), or [docs/update.md](docs/update.md) if an older version is installed.** The rest of this section is for other systems and for details.
+
 You need **Python 3.11+**, **Node 20+**, **Docker** (for the database) and **Tesseract**.
 
 On Windows on ARM (e.g. Snapdragon laptops) use the x64 build of Python 3.11: some packages (fasttext, CTranslate2) have no Windows-ARM wheels, and x64 Python runs under emulation.
